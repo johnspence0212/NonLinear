@@ -616,6 +616,22 @@ func TestMCPStatusOfP8(t *testing.T) {
 	if got["kind"] != "nonlinear.project-status" || got["identifier"] != "P-8" || got["title"] != "Project 8" {
 		t.Fatalf("P-8 status: %v", got)
 	}
+
+	exported, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "export_project",
+		Arguments: map[string]any{"project": "P-8"},
+	})
+	if err != nil || exported.IsError {
+		t.Fatalf("export_project: %v %v", err, exported)
+	}
+	dump := toolJSON(t, exported)
+	if dump["kind"] != "nonlinear.project" {
+		t.Fatalf("export kind: %v", dump)
+	}
+	proj, _ := dump["project"].(map[string]any)
+	if proj["identifier"] != "P-8" || proj["title"] != "Project 8" {
+		t.Fatalf("export project: %v", dump)
+	}
 }
 
 func TestMCPMoveAndDeleteProject(t *testing.T) {

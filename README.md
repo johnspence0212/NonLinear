@@ -94,6 +94,7 @@ Wayfinder operations on this tracker:
 | Claim | `claim_issue` |
 | Resolve | `resolve_issue`, then `update_issue` on the map |
 | Export a map | `export_map` |
+| Export a project | `export_project` |
 | Import a map | `import_map` |
 | Add a map to a Project | `create_issue` with `projectId` and labels `wayfinder:map` |
 | Optional map-to-map edge | `set_linked_maps` (does not group; map UI does not show it) |
@@ -108,6 +109,7 @@ A **Project** (`P-{id}`) is the parent of Decision Maps → Spec → Tickets. Si
 | --- | --- |
 | List / get / create / update project | `list_projects`, `get_project`, `create_project`, `update_project` |
 | Project status (compact JSON) | `get_project_status` (`project: "P-8"`) |
+| Export a project (AI/human review JSON) | `export_project` (`project: "P-8"`) |
 | List / add bugs (`B-N`) | `list_bugs`, `create_bug` (`project: "P-8"`, `title` or `titles`) |
 | Add a Decision Map to a Project | `create_issue` with `projectId` and labels `wayfinder:map` |
 | Move issues onto another project | `move_to_project` (`id` + descendants, or `fromProjectId` for the whole project) |
@@ -123,11 +125,11 @@ A **Project** (`P-{id}`) is the parent of Decision Maps → Spec → Tickets. Si
 
 ## MCP tools
 
-`list_issues`, `get_issue`, `create_issue`, `update_issue`, `add_comment`, `update_comment`, `set_blocked_by`, `set_linked_maps`, `list_frontier`, `claim_issue`, `resolve_issue`, `delete_issue` (map + all children), `export_map`, `import_map`, `list_labels`, `create_label`, `add_label`, `list_projects`, `get_project`, `get_project_status`, `create_project`, `update_project`, `move_to_project`, `delete_project`, `list_bugs`, `create_bug`, `ready_for_spec`, `create_spec`, `advance_to_spec`, `approve_spec`, `create_plan`, `advance_to_plan`, `activate_plan`, `deliver_plan`, `clear_route`, `wipe_db` (`confirm: true`).
+`list_issues`, `get_issue`, `create_issue`, `update_issue`, `add_comment`, `update_comment`, `set_blocked_by`, `set_linked_maps`, `list_frontier`, `claim_issue`, `resolve_issue`, `delete_issue` (map + all children), `export_map`, `import_map`, `list_labels`, `create_label`, `add_label`, `list_projects`, `get_project`, `get_project_status`, `export_project`, `create_project`, `update_project`, `move_to_project`, `delete_project`, `list_bugs`, `create_bug`, `ready_for_spec`, `create_spec`, `advance_to_spec`, `approve_spec`, `create_plan`, `advance_to_plan`, `activate_plan`, `deliver_plan`, `clear_route`, `wipe_db` (`confirm: true`).
 
-`get_project_status` is the big-picture read. In Cursor, “Give me the status of P-8” should call it with `project: "P-8"` (also accepts `id` or `query` / title). It returns `kind: nonlinear.project-status` — derived stage, destination, progress counts, map/spec/plan summaries without bodies, frontier/claimed/blocked tickets, `next`, and `nextAction`. Same JSON is `GET /api/projects/{id}/status` or `GET /api/projects/status?query=P-8`. Use `get_project` when you need full artifact bodies.
+`get_project_status` is the big-picture read. In Cursor, “Give me the status of P-8” should call it with `project: "P-8"` (also accepts `id` or `query` / title). It returns `kind: nonlinear.project-status` — derived stage, destination, progress counts, map/spec/plan summaries without bodies, frontier/claimed/blocked tickets, `next`, and `nextAction`. Same JSON is `GET /api/projects/{id}/status` or `GET /api/projects/status?query=P-8`. Use `get_project` when you need full artifact bodies. Use `export_project` (`project: "P-8"`) when you want a single JSON file of the whole Project — status plus every map/spec/plan/bug/ticket body and comment, tickets nested under their parent — to hand to a person or an AI. Same JSON is `GET /api/projects/{id}/export` or `GET /api/projects/export?project=P-8` (a `.nlproject.json` download).
 
-`GET /api/health` returns `{ ok, version, data, issues, workspace }` so a later client can detect an update. The UI footer and **settings** show the same version. The footer also shows the repo in play (a Project's `repo`, or the directory NonLinear was started in). Wipe the database from settings (two clicks). Delete a map from the map view; children go with it. Delete a Project from the project view (two clicks); every issue on it goes with it. Move a Project's issues onto another Project from the project right rail. Edit on a map, spec, tickets list, ticket, or bug picks tags from a catalog dropdown. Export a map from the map view; import a `.nlmap.json` from settings.
+`GET /api/health` returns `{ ok, version, data, issues, workspace }` so a later client can detect an update. The UI footer and **settings** show the same version. The footer also shows the repo in play (a Project's `repo`, or the directory NonLinear was started in). Wipe the database from settings (two clicks). Delete a map from the map view; children go with it. Delete a Project from the project view (two clicks); every issue on it goes with it. Move a Project's issues onto another Project from the project right rail. Edit on a map, spec, tickets list, ticket, or bug picks tags from a catalog dropdown. Export a map from the map view; import a `.nlmap.json` from settings. Export a Project from the project view as `.nlproject.json`.
 
 ## Views
 
@@ -139,14 +141,14 @@ Left nav is **home** and **projects**. A **Project** is the parent of Decision M
 | `projects` | Every Project (identifier `P-{id}`, derived stage, destination). Compose creates a Project. Open `#/project/{id}` |
 | `#/tag/{label}` | Every issue with that tag: maps, specs, tickets. Header search jumps here when the query is an exact catalog tag (`wayfinder:grilling` or `#wayfinder:grilling`) |
 | `#/search/{q}` | Substring match on identifier, title, body, and labels. Split into maps + tickets-by-map boxes |
-| `#/project/{id}` | Project destination, optional repo, derived stage, Decision Maps / Spec / Tickets rows, then **bugs** (`B-N`, no blockers). Compose a map or a bug from a centered card. **Move to** another project lives in the right rail |
+| `#/project/{id}` | Project destination, optional repo, derived stage, Decision Maps / Spec / Tickets rows, then **bugs** (`B-N`, no blockers). Compose a map or a bug from a centered card. **Export** downloads a `.nlproject.json` review dump. **Move to** another project lives in the right rail |
 | `#/spec/{id}` | Spec body, approve / to tickets (creates this spec's Tickets list, then `/to-tickets`) |
 | `#/plan/{id}` | Tickets body plus ticket list / compose / blockers. Implementation tickets are children of this list |
 | `settings` | Version, data path, Cursor CLI model dropdown (`agent models`) and the default repo NonLinear was started in, import a map file, wipe the database |
 
 Click a `#tag` in the right rail, on a row, or on an issue chip to filter (`#/tag/wayfinder:grilling`). Click it again or **clear** to drop the filter. Type that catalog tag in the header search (`/`) to land on the same view. New maps composed on the `#wayfinder:map` tag view get the tag. MCP `create_label` adds a tag to the catalog so it shows in the rail before any issue uses it; `add_label` puts a tag on an issue.
 
-Export a map from the map view (map + tickets + comments + in-map blockers) as a `.nlmap.json` file. Import that file from **settings** — ids are remapped so it lands as a new map, even on the same tracker.
+Export a map from the map view (map + tickets + comments + in-map blockers) as a `.nlmap.json` file. Import that file from **settings** — ids are remapped so it lands as a new map, even on the same tracker. Export a Project from the project view as a `.nlproject.json` file — the whole project, nested, for a reviewer or an AI. That dump is not importable.
 
 The header search (`/`) matches identifier, title, body, and labels. An exact catalog tag (with or without `#`) opens the tag view so maps and tickets with that tag come back.
 

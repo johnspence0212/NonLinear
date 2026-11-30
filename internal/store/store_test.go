@@ -509,6 +509,105 @@ func TestExportMapDropsExternalBlockersAndIncludesDescendants(t *testing.T) {
 	}
 }
 
+func TestExportProjectNestsTicketsAndAcceptsIdentifier(t *testing.T) {
+	s := testStore(t)
+	p, err := s.CreateProject(CreateProject{Title: "Idle Frontier", Destination: "Ship NonLinear."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.Create(CreateIssue{
+		Title: "Chart the destination", Labels: []string{"wayfinder:map"},
+		Body: "## Destination\n\nShip NonLinear.\n", ProjectID: &p.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := m.ID
+	a, err := s.Create(CreateIssue{Title: "What store?", Labels: []string{"wayfinder:grilling"}, ParentID: &parent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Create(CreateIssue{Title: "How to expose MCP?", Labels: []string{"wayfinder:grilling"}, ParentID: &parent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetBlockedBy(b.ID, []int{a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddComment(a.ID, "cursor", "JSON on disk."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdvanceToPlan(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateBug(CreateBug{Title: "Overflow on mobile", Body: "The row wraps.", ProjectID: p.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	bundle, err := s.ExportProject(&p.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bundle.Kind != model.ProjectBundleKind || bundle.Project.Identifier != "P-1" {
+		t.Fatalf("header: %+v", bundle)
+	}
+	if bundle.Filename() != "P-1-idle-frontier.nlproject.json" {
+		t.Fatalf("filename: %s", bundle.Filename())
+	}
+	if len(bundle.Maps) != 1 || len(bundle.Maps[0].Tickets) != 2 {
+		t.Fatalf("maps: %+v", bundle.Maps)
+	}
+	foundComment := false
+	for _, ticket := range bundle.Maps[0].Tickets {
+		if ticket.ID == a.ID && len(ticket.Comments) == 1 && ticket.Comments[0].Body == "JSON on disk." {
+			foundComment = true
+		}
+		if ticket.ID == b.ID && (len(ticket.BlockedBy) != 1 || ticket.BlockedBy[0] != a.ID) {
+			t.Fatalf("blocked-by: %+v", ticket)
+		}
+	}
+	if !foundComment {
+		t.Fatalf("missing ticket comment: %+v", bundle.Maps[0].Tickets)
+	}
+	if len(bundle.Specs) != 1 || bundle.Specs[0].Kind != model.KindSpec {
+		t.Fatalf("specs: %+v", bundle.Specs)
+	}
+	if len(bundle.Plans) != 1 || bundle.Plans[0].Kind != model.KindPlan {
+		t.Fatalf("plans: %+v", bundle.Plans)
+	}
+	if len(bundle.Bugs) != 1 || bundle.Bugs[0].Identifier != "B-1" || bundle.Bugs[0].Body != "The row wraps." {
+		t.Fatalf("bugs: %+v", bundle.Bugs)
+	}
+	if bundle.Status.Kind != model.ProjectStatusKind {
+		t.Fatalf("status: %+v", bundle.Status)
+	}
+	if len(bundle.Events) == 0 {
+		t.Fatal("expected project events")
+	}
+
+	byIdent, err := s.ExportProject(nil, "P-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byIdent.Project.ID != p.ID {
+		t.Fatalf("by ident: %+v", byIdent.Project)
+	}
+	byTitle, err := s.ExportProject(nil, "Idle Frontier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byTitle.Project.ID != p.ID {
+		t.Fatalf("by title: %+v", byTitle.Project)
+	}
+	if _, err := s.ExportProject(nil, ""); err == nil {
+		t.Fatal("empty query should fail")
+	}
+	missing := 99
+	if _, err := s.ExportProject(&missing, ""); err == nil {
+		t.Fatal("missing project should fail")
+	}
+}
+
 func TestImportMapRemapsIDsAndPreservesGraph(t *testing.T) {
 	src := testStore(t)
 	m, _ := src.Create(CreateIssue{Title: "Chart the destination", Labels: []string{"wayfinder:map"}, Body: "## Destination\n\nA tracker.\n"})

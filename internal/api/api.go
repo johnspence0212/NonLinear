@@ -28,7 +28,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projects", h.createProject)
 	mux.HandleFunc("POST /api/projects/move", h.moveToProject)
 	mux.HandleFunc("GET /api/projects/status", h.projectStatusQuery)
+	mux.HandleFunc("GET /api/projects/export", h.exportProjectQuery)
 	mux.HandleFunc("GET /api/projects/{id}/status", h.projectStatus)
+	mux.HandleFunc("GET /api/projects/{id}/export", h.exportProject)
 	mux.HandleFunc("GET /api/projects/{id}/bugs", h.listBugs)
 	mux.HandleFunc("POST /api/projects/{id}/bugs", h.createBug)
 	mux.HandleFunc("GET /api/projects/{id}", h.getProject)
@@ -582,6 +584,36 @@ func (h *Handler) projectStatusQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
+}
+
+func (h *Handler) exportProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	h.writeProjectExport(w, &id, "")
+}
+
+func (h *Handler) exportProjectQuery(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("project"))
+	if q == "" {
+		q = strings.TrimSpace(r.URL.Query().Get("query"))
+	}
+	if q == "" {
+		q = strings.TrimSpace(r.URL.Query().Get("q"))
+	}
+	h.writeProjectExport(w, nil, q)
+}
+
+func (h *Handler) writeProjectExport(w http.ResponseWriter, id *int, query string) {
+	bundle, err := h.Store.ExportProject(id, query)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	name := strings.ReplaceAll(bundle.Filename(), `"`, "")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	writeJSON(w, http.StatusOK, bundle)
 }
 
 func (h *Handler) createProject(w http.ResponseWriter, r *http.Request) {

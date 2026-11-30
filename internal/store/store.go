@@ -194,6 +194,44 @@ func (s *Store) ExportMap(id int) (model.MapBundle, error) {
 	}, nil
 }
 
+// ExportProject returns a nested JSON snapshot of a Project for a human or
+// AI reviewer. Pass id, or query (identifier like P-6, numeric id, or title).
+func (s *Store) ExportProject(id *int, query string) (model.ProjectBundle, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := s.lookupProjectLocked(id, query)
+	if err != nil {
+		return model.ProjectBundle{}, err
+	}
+	return model.BuildProjectBundle(*p, s.exportIssuesLocked(p.ID), s.byIDLocked(), s.eventsForProjectLocked(p.ID)), nil
+}
+
+func (s *Store) exportIssuesLocked(projectID int) []model.Issue {
+	keep := map[int]bool{}
+	for _, issue := range s.issuesForProjectLocked(projectID) {
+		for _, did := range s.descendantsLocked(issue.ID) {
+			keep[did] = true
+		}
+	}
+	out := []model.Issue{}
+	for _, issue := range s.db.Issues {
+		if keep[issue.ID] {
+			out = append(out, issue)
+		}
+	}
+	return out
+}
+
+func (s *Store) eventsForProjectLocked(id int) []model.Event {
+	out := []model.Event{}
+	for _, ev := range s.db.Events {
+		if ev.ProjectID != nil && *ev.ProjectID == id {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
 type ImportResult struct {
 	Map     model.IssueView `json:"map"`
 	Created []int           `json:"created"`

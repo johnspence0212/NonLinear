@@ -298,7 +298,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_project",
-		Description: "Fetch one Project by id. Returns destination, optional repo (folder Cursor uses), derived stage, full Decision Map / Spec / Tickets views (including bodies), and bugs (B-N). For a compact big-picture snapshot — stage, ticket counts, frontier, next action — use get_project_status.",
+		Description: "Fetch one Project by id. Returns destination, optional repo (folder Cursor uses), derived stage, full Decision Map / Spec / Tickets views (including bodies), and bugs (B-N). Ticket children are summaries only. For a compact big-picture snapshot — stage, ticket counts, frontier, next action — use get_project_status. For a full review dump (every ticket body and comment, nested) to hand to a person or an AI, use export_project.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in projectIDInput) (*mcp.CallToolResult, any, error) {
 		project, err := st.GetProject(in.ID)
 		if err != nil {
@@ -317,6 +317,18 @@ func New(st *store.Store) *mcp.Server {
 			return errResult(err)
 		}
 		return textResult(status)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "export_project",
+		Description: "Export an entire Project as JSON for a human or AI reviewer (kind nonlinear.project). Includes compact status, full map/spec/plan/bug bodies, tickets nested with comments, and project activity. Pass project=\"P-8\" (also id or title). Same JSON is GET /api/projects/{id}/export. This is a review dump, not import_map.",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in projectStatusInput) (*mcp.CallToolResult, any, error) {
+		id, query := in.ref()
+		bundle, err := st.ExportProject(id, query)
+		if err != nil {
+			return errResult(err)
+		}
+		return textResult(bundle)
 	})
 
 	mcp.AddTool(server, &mcp.Tool{

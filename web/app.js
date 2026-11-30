@@ -1279,7 +1279,7 @@ async function renderProject(id) {
         <h1>${esc(project.title)}</h1>
         <div class="body">${dest ? renderMarkdown(dest) : `<span class="muted">no destination</span>`}</div>
         <p class="muted">${repo ? `repo ${esc(repo)}` : "no repo — send to cursor uses the server default"}</p>
-        <div class="actions"><button type="button" data-act="edit">edit</button><button type="button" data-act="delete" class="danger">delete project</button></div>
+        <div class="actions"><button type="button" data-act="edit">edit</button><button type="button" data-act="export">export</button><button type="button" data-act="delete" class="danger">delete project</button></div>
       </div>`
     )}
     ${box(
@@ -1314,6 +1314,17 @@ async function renderProject(id) {
   const edit = main.querySelector("[data-act=edit]");
   if (edit) {
     edit.addEventListener("click", () => startProjectEdit(project));
+  }
+  const exp = main.querySelector("[data-act=export]");
+  if (exp) {
+    exp.addEventListener("click", async () => {
+      try {
+        await downloadProject(project);
+      } catch (err) {
+        state.error = err.message;
+        await renderProject(project.id);
+      }
+    });
   }
   const del = main.querySelector("[data-act=delete]");
   if (del) {
@@ -1764,17 +1775,28 @@ function slugTitle(title) {
     .replace(/-+$/g, "");
 }
 
-async function downloadMap(issue) {
-  const bundle = await api(`/api/issues/${issue.id}/export`);
-  const slug = slugTitle(issue.title);
-  const name = `${issue.identifier}${slug ? "-" + slug : ""}.nlmap.json`;
+async function downloadJSON(path, filename) {
+  const bundle = await api(path);
   const blob = new Blob([JSON.stringify(bundle, null, 2) + "\n"], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = name;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function exportFilename(identifier, title, ext) {
+  const slug = slugTitle(title);
+  return `${identifier}${slug ? "-" + slug : ""}.${ext}`;
+}
+
+async function downloadMap(issue) {
+  await downloadJSON(`/api/issues/${issue.id}/export`, exportFilename(issue.identifier, issue.title, "nlmap.json"));
+}
+
+async function downloadProject(project) {
+  await downloadJSON(`/api/projects/${project.id}/export`, exportFilename(project.identifier, project.title, "nlproject.json"));
 }
 
 async function importMapFile(file) {

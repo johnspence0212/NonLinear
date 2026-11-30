@@ -1,6 +1,7 @@
 package model
 
 import (
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -9,6 +10,10 @@ import (
 const (
 	MapBundleKind    = "nonlinear.map"
 	MapBundleVersion = 1
+
+	ProjectBundleKind    = "nonlinear.project"
+	ProjectBundleVersion = 1
+	ProjectBundleReadme  = "NonLinear project snapshot for review by a person or an AI. Start with status (stage, counts, frontier, nextAction). Then read maps (wayfinding tickets nested, with bodies and comments), specs, plans (implementation tickets nested), bugs, and events. P-n is the project, NL-n is an issue, B-n is a bug. This file is a review dump, not an import_map bundle."
 )
 
 // MapBundle is a portable single-map document: the map issue plus every
@@ -38,6 +43,148 @@ func (b MapBundle) Filename() string {
 		name = "map"
 	}
 	return name + ".nlmap.json"
+}
+
+// ExportIssue is a full issue in a project snapshot, with tickets nested
+// under maps and plans so a reviewer can follow the tree without joining ids.
+type ExportIssue struct {
+	Issue
+	Frontier     bool          `json:"frontier"`
+	Blocked      bool          `json:"blocked"`
+	OpenBlockers int           `json:"openBlockers"`
+	Tickets      []ExportIssue `json:"tickets,omitempty"`
+}
+
+// ProjectSnapshot is the project identity in a review dump.
+type ProjectSnapshot struct {
+	ID          int       `json:"id"`
+	Identifier  string    `json:"identifier"`
+	Title       string    `json:"title"`
+	Destination string    `json:"destination,omitempty"`
+	Repo        string    `json:"repo,omitempty"`
+	Stage       string    `json:"stage"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// ProjectBundle is a project-level JSON dump for a human or AI reviewer.
+// It is not an import format.
+type ProjectBundle struct {
+	Kind       string          `json:"kind"`
+	Version    int             `json:"version"`
+	ExportedAt time.Time       `json:"exportedAt"`
+	Readme     string          `json:"readme"`
+	Project    ProjectSnapshot `json:"project"`
+	Status     ProjectStatus   `json:"status"`
+	Maps       []ExportIssue   `json:"maps"`
+	Specs      []ExportIssue   `json:"specs"`
+	Plans      []ExportIssue   `json:"plans"`
+	Bugs       []ExportIssue   `json:"bugs"`
+	Other      []ExportIssue   `json:"other,omitempty"`
+	Events     []Event         `json:"events"`
+}
+
+func (b ProjectBundle) Filename() string {
+	name := strings.TrimSpace(b.Project.Identifier)
+	if name == "" {
+		name = "project"
+	}
+	if slug := SlugTitle(b.Project.Title); slug != "" {
+		name += "-" + slug
+	}
+	return name + ".nlproject.json"
+}
+
+// BuildProjectBundle assembles a nested review dump from a Project and the
+// issues on it. byID should include every issue in the tracker so blocker
+// edges resolve. Tickets nest under their map or plan; leftover non-artifact
+// issues land in Other.
+func BuildProjectBundle(project Project, issues []Issue, byID map[int]Issue, events []Event) ProjectBundle {
+	nested := map[int]bool{}
+	bundle := ProjectBundle{
+		Kind:       ProjectBundleKind,
+		Version:    ProjectBundleVersion,
+		ExportedAt: time.Now().UTC(),
+		Readme:     ProjectBundleReadme,
+		Project: ProjectSnapshot{
+			ID:          project.ID,
+			Identifier:  project.Identifier,
+			Title:       project.Title,
+			Destination: ProjectDestination(project, issues),
+			Repo:        project.Repo,
+			Stage:       DeriveStage(issues),
+			CreatedAt:   project.CreatedAt,
+			UpdatedAt:   project.UpdatedAt,
+		},
+		Status: BuildProjectStatus(project, issues, byID),
+		Maps:   []ExportIssue{},
+		Specs:  []ExportIssue{},
+		Plans:  []ExportIssue{},
+		Bugs:   []ExportIssue{},
+		Events: append([]Event(nil), events...),
+	}
+	if bundle.Events == nil {
+		bundle.Events = []Event{}
+	}
+	for _, issue := range issues {
+		switch {
+		case IsMap(issue):
+			item := exportIssue(issue, byID)
+			item.Tickets = ticketTree(issue.ID, issues, byID, nested)
+			bundle.Maps = append(bundle.Maps, item)
+		case IsSpec(issue):
+			bundle.Specs = append(bundle.Specs, exportIssue(issue, byID))
+		case IsPlan(issue):
+			item := exportIssue(issue, byID)
+			item.Tickets = ticketTree(issue.ID, issues, byID, nested)
+			bundle.Plans = append(bundle.Plans, item)
+		case IsBug(issue):
+			bundle.Bugs = append(bundle.Bugs, exportIssue(issue, byID))
+		}
+	}
+	for _, issue := range issues {
+		if IsArtifact(issue) || IsBug(issue) || nested[issue.ID] {
+			continue
+		}
+		bundle.Other = append(bundle.Other, exportIssue(issue, byID))
+	}
+	sortExportIssues(bundle.Maps)
+	sortExportIssues(bundle.Specs)
+	sortExportIssues(bundle.Plans)
+	sortExportIssues(bundle.Bugs)
+	sortExportIssues(bundle.Other)
+	return bundle
+}
+
+func exportIssue(issue Issue, byID map[int]Issue) ExportIssue {
+	return ExportIssue{
+		Issue:        CloneIssue(issue),
+		Frontier:     IsFrontier(issue, byID),
+		Blocked:      IsBlocked(issue, byID),
+		OpenBlockers: OpenBlockerCount(issue, byID),
+	}
+}
+
+func ticketTree(parentID int, issues []Issue, byID map[int]Issue, nested map[int]bool) []ExportIssue {
+	kids := []ExportIssue{}
+	for _, issue := range issues {
+		if issue.ParentID == nil || *issue.ParentID != parentID {
+			continue
+		}
+		if IsArtifact(issue) || IsBug(issue) {
+			continue
+		}
+		nested[issue.ID] = true
+		item := exportIssue(issue, byID)
+		item.Tickets = ticketTree(issue.ID, issues, byID, nested)
+		kids = append(kids, item)
+	}
+	sortExportIssues(kids)
+	return kids
+}
+
+func sortExportIssues(items []ExportIssue) {
+	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 }
 
 func SlugTitle(title string) string {

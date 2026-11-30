@@ -416,6 +416,90 @@ func TestProjectLifecycle(t *testing.T) {
 	}
 }
 
+func TestProjectExportHTTP(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "db.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	(&Handler{Store: st}).Register(mux)
+
+	p := postJSON(t, mux, "/api/projects", map[string]any{"title": "Idle Frontier", "destination": "Ship it."})
+	m := postJSON(t, mux, "/api/issues", map[string]any{
+		"title":     "Decision map",
+		"labels":    []string{"wayfinder:map"},
+		"body":      "## Destination\n\nShip it.\n",
+		"projectId": p["id"],
+	})
+	a := postJSON(t, mux, "/api/issues", map[string]any{
+		"title":    "What store?",
+		"labels":   []string{"wayfinder:grilling"},
+		"parentId": m["id"],
+	})
+	postJSON(t, mux, "/api/issues/"+itoa(a["id"])+"/comments", map[string]any{
+		"author": "cursor",
+		"body":   "JSON on disk.",
+	})
+	postJSON(t, mux, "/api/projects/"+itoa(p["id"])+"/bugs", map[string]any{
+		"title": "Overflow on mobile",
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/projects/"+itoa(p["id"])+"/export", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export: %d %s", rec.Code, rec.Body.String())
+	}
+	disp := rec.Header().Get("Content-Disposition")
+	if !strings.Contains(disp, "P-1-idle-frontier.nlproject.json") {
+		t.Fatalf("disposition: %s", disp)
+	}
+	var exported map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &exported); err != nil {
+		t.Fatal(err)
+	}
+	if exported["kind"] != "nonlinear.project" {
+		t.Fatalf("kind: %v", exported)
+	}
+	project, _ := exported["project"].(map[string]any)
+	if project["identifier"] != "P-1" || project["title"] != "Idle Frontier" {
+		t.Fatalf("project: %v", project)
+	}
+	maps, _ := exported["maps"].([]any)
+	if len(maps) != 1 {
+		t.Fatalf("maps: %v", exported["maps"])
+	}
+	tickets, _ := maps[0].(map[string]any)["tickets"].([]any)
+	if len(tickets) != 1 {
+		t.Fatalf("tickets: %v", maps[0])
+	}
+	gotTicket := tickets[0].(map[string]any)
+	comments, _ := gotTicket["comments"].([]any)
+	if len(comments) != 1 || comments[0].(map[string]any)["body"] != "JSON on disk." {
+		t.Fatalf("comments: %v", gotTicket)
+	}
+	bugs, _ := exported["bugs"].([]any)
+	if len(bugs) != 1 || bugs[0].(map[string]any)["identifier"] != "B-1" {
+		t.Fatalf("bugs: %v", exported["bugs"])
+	}
+
+	byQuery := getJSON(t, mux, "/api/projects/export?project=P-1")
+	if byQuery["kind"] != "nonlinear.project" {
+		t.Fatalf("query export: %v", byQuery)
+	}
+	qProject, _ := byQuery["project"].(map[string]any)
+	if qProject["id"] != p["id"] {
+		t.Fatalf("query project: %v", byQuery)
+	}
+
+	miss := httptest.NewRequest(http.MethodGet, "/api/projects/99/export", nil)
+	missRec := httptest.NewRecorder()
+	mux.ServeHTTP(missRec, miss)
+	if missRec.Code != http.StatusNotFound {
+		t.Fatalf("missing: %d %s", missRec.Code, missRec.Body.String())
+	}
+}
+
 func TestAdvanceToSpecHTTP(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "db.json"))
 	if err != nil {
