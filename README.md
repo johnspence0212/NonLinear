@@ -111,7 +111,7 @@ A **Project** (`P-{id}`) is the parent of Decision Maps → Spec → Tickets, pl
 | Project status (compact JSON) | `get_project_status` (`project: "P-8"`) |
 | Export a project (AI/human review JSON) | `export_project` (`project: "P-8"`) |
 | List / add bugs (`B-N`) | `list_bugs`, `create_bug` (`project: "P-8"`, `title` or `titles`, optional `priority`) |
-| List / add / run tests (`T-N`) | `list_tests`, `create_test`, `run_test`, `run_all_tests` (`project: "P-8"`). Markdown UI scripts, not code tests. NonLinear stores and sequences them; it does not execute the steps. |
+| List / add / run tests (`T-N`) | `list_tests`, `create_test`, `run_test`, `run_all_tests` (`project: "P-8"`, optional `priority`). Markdown UI scripts, not code tests. NonLinear stores and sequences them; it does not execute the steps. |
 | Add a Decision Map to a Project | `create_issue` with `projectId` and labels `wayfinder:map` |
 | Move issues onto another project | `move_to_project` (`id` + descendants, or `fromProjectId` for the whole project) |
 | Delete a project | `delete_project` (cascades to maps, specs, plans, tickets) |

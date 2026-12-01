@@ -577,7 +577,12 @@ func (h *Handler) listTests(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tests": h.Store.ListTests(id, r.URL.Query().Get("state"))})
+	tests, err := h.Store.ListTests(id, r.URL.Query().Get("state"), r.URL.Query().Get("priority"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tests": tests})
 }
 
 func (h *Handler) createTest(w http.ResponseWriter, r *http.Request) {
@@ -588,6 +593,7 @@ func (h *Handler) createTest(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Title     string   `json:"title"`
 		Body      string   `json:"body"`
+		Priority  string   `json:"priority"`
 		Titles    []string `json:"titles"`
 		BlockedBy []int    `json:"blockedBy"`
 	}
@@ -607,6 +613,7 @@ func (h *Handler) createTest(w http.ResponseWriter, r *http.Request) {
 		test, err := h.Store.CreateTest(store.CreateTest{
 			Title:     title,
 			Body:      body.Body,
+			Priority:  body.Priority,
 			ProjectID: id,
 			BlockedBy: body.BlockedBy,
 		})

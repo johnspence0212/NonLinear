@@ -143,19 +143,23 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_tests",
-		Description: "List tests on a Project. Identifiers look like T-1 (separate from NL-N, P-N, B-N). These are markdown UI scripts, not code. Pass project=\"P-8\" (also id or title). Optional state open/closed. Returns {tests:[...]}. frontier on a test means it is ready to run (open, unclaimed, unblocked). Tests are not on the wayfinding frontier. When the user says \"show me the tests\", call this.",
+		Description: "List tests on a Project, highest priority first (critical, high, medium, low). Identifiers look like T-1 (separate from NL-N, P-N, B-N). These are markdown UI scripts, not code. Pass project=\"P-8\" (also id or title). Optional state open/closed. Optional priority filter (critical/high/medium/low, or p0–p3). Returns {tests:[...]}. frontier on a test means it is ready to run (open, unclaimed, unblocked). Tests are not on the wayfinding frontier. When the user says \"show me the tests\", call this.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in listBugsInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		project, err := st.ResolveProject(id, query)
 		if err != nil {
 			return errResult(err)
 		}
-		return textResult(map[string]any{"tests": st.ListTests(project.ID, in.State)})
+		tests, err := st.ListTests(project.ID, in.State, in.Priority)
+		if err != nil {
+			return errResult(err)
+		}
+		return textResult(map[string]any{"tests": tests})
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_test",
-		Description: "Add a test on a Project. Identifier is T-N. Markdown UI walkthrough (Setup / Steps / Expected), not a code test. Pass project=\"P-8\" and title. Empty body gets a skeleton. Optional blockedBy (issue ids of other tests on this Project) to sequence. For a list pass titles:[\"...\",\"...\"] — they are not auto-chained. Returns the test, or {tests:[...]} when creating more than one.",
+		Description: "Add a test on a Project. Identifier is T-N. Markdown UI walkthrough (Setup / Steps / Expected), not a code test. Pass project=\"P-8\" and title. Optional priority: critical, high, medium (default), or low (also p0–p3). Empty body gets a skeleton. Optional blockedBy (issue ids of other tests on this Project) to sequence. For a list pass titles:[\"...\",\"...\"]; one priority applies to each — they are not auto-chained. Returns the test, or {tests:[...]} when creating more than one.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createTestInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		project, err := st.ResolveProject(id, query)
@@ -171,7 +175,7 @@ func New(st *store.Store) *mcp.Server {
 		}
 		tests := make([]model.IssueView, 0, len(titles))
 		for _, title := range titles {
-			test, err := st.CreateTest(store.CreateTest{Title: title, Body: in.Body, ProjectID: project.ID, BlockedBy: in.BlockedBy})
+			test, err := st.CreateTest(store.CreateTest{Title: title, Body: in.Body, Priority: in.Priority, ProjectID: project.ID, BlockedBy: in.BlockedBy})
 			if err != nil {
 				return errResult(err)
 			}
@@ -197,7 +201,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "run_all_tests",
-		Description: "Hand every open test on a Project to a human or AI, in dependency order (blockers first). Pass project=\"P-8\". Returns kind nonlinear.test-run: tests with bodies and runnable flags, next = first runnable. Does not claim the suite. NonLinear does not execute the steps. When the user says \"run all tests\", call this.",
+		Description: "Hand every open test on a Project to a human or AI, in dependency order (blockers first) then highest priority. Pass project=\"P-8\". Returns kind nonlinear.test-run: tests with bodies and runnable flags, next = first runnable. Does not claim the suite. NonLinear does not execute the steps. When the user says \"run all tests\", call this.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in listBugsInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		suite, err := st.RunAllTests(id, query)
@@ -209,7 +213,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "update_issue",
-		Description: "Update an issue. Set state to closed to close. Set assignee to claim; empty string or \"unassigned\" to unclaim. Set parentId to attach a child to a map or plan (implementation tickets belong to the plan id). On a bug, set priority to critical, high, medium, or low (also p0–p3). Use this to append a line to a Wayfinder map body (Decisions so far).",
+		Description: "Update an issue. Set state to closed to close. Set assignee to claim; empty string or \"unassigned\" to unclaim. Set parentId to attach a child to a map or plan (implementation tickets belong to the plan id). On a bug or test, set priority to critical, high, medium, or low (also p0–p3). Use this to append a line to a Wayfinder map body (Decisions so far).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in updateInput) (*mcp.CallToolResult, any, error) {
 		up := store.UpdateIssue{
 			Title:    optString(in.Title),
@@ -583,7 +587,7 @@ type updateInput struct {
 	ParentID    *int     `json:"parentId,omitempty"`
 	ClearParent bool     `json:"clearParent,omitempty"`
 	Project     string   `json:"project,omitempty"`
-	Priority    string   `json:"priority,omitempty" jsonschema:"bugs only. critical, high, medium, or low. Also accepts p0–p3"`
+	Priority    string   `json:"priority,omitempty" jsonschema:"bugs and tests. critical, high, medium, or low. Also accepts p0–p3"`
 }
 
 type commentInput struct {
@@ -693,6 +697,7 @@ type createTestInput struct {
 	Title      string   `json:"title,omitempty" jsonschema:"test title"`
 	Body       string   `json:"body,omitempty" jsonschema:"markdown UI script; empty uses Setup / Steps / Expected skeleton"`
 	Titles     []string `json:"titles,omitempty" jsonschema:"list of test titles; not auto-chained"`
+	Priority   string   `json:"priority,omitempty" jsonschema:"critical, high, medium (default), or low. Also accepts p0–p3"`
 	BlockedBy  []int    `json:"blockedBy,omitempty" jsonschema:"issue ids of other tests on this Project that must close first"`
 }
 

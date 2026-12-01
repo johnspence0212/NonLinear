@@ -111,7 +111,7 @@ func (s *Store) projectViewLocked(p model.Project) model.ProjectView {
 	sort.Slice(view.Specs, func(i, j int) bool { return view.Specs[i].ID < view.Specs[j].ID })
 	sort.Slice(view.Plans, func(i, j int) bool { return view.Plans[i].ID < view.Plans[j].ID })
 	sort.Slice(view.Bugs, func(i, j int) bool { return model.LessBug(view.Bugs[i].Issue, view.Bugs[j].Issue) })
-	sort.Slice(view.Tests, func(i, j int) bool { return view.Tests[i].ID < view.Tests[j].ID })
+	sort.Slice(view.Tests, func(i, j int) bool { return model.LessBug(view.Tests[i].Issue, view.Tests[j].Issue) })
 	return view
 }
 

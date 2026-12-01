@@ -19,7 +19,7 @@ func TestCreateAndListTests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Identifier != "T-1" || first.Kind != model.KindTest || first.ProjectID == nil || *first.ProjectID != p.ID {
+	if first.Identifier != "T-1" || first.Kind != model.KindTest || first.Priority != model.PriorityMedium || first.ProjectID == nil || *first.ProjectID != p.ID {
 		t.Fatalf("first: %+v", first)
 	}
 	if first.Body != model.TestSkeleton() {
@@ -52,7 +52,10 @@ func TestCreateAndListTests(t *testing.T) {
 		t.Fatalf("project tests: %+v", proj.Tests)
 	}
 
-	open := s.ListTests(p.ID, model.StateOpen)
+	open, err := s.ListTests(p.ID, model.StateOpen, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(open) != 2 {
 		t.Fatalf("open: %d", len(open))
 	}
@@ -60,7 +63,11 @@ func TestCreateAndListTests(t *testing.T) {
 	if _, err := s.Update(first.ID, UpdateIssue{State: &closed}); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.ListTests(p.ID, model.StateOpen); len(got) != 1 || got[0].ID != second.ID {
+	got, err := s.ListTests(p.ID, model.StateOpen, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != second.ID {
 		t.Fatalf("after close: %+v", got)
 	}
 
@@ -285,5 +292,69 @@ func TestTitlesDoNotAutoChain(t *testing.T) {
 	}
 	if len(a.BlockedBy) != 0 || len(b.BlockedBy) != 0 {
 		t.Fatalf("titles must not auto-chain: %+v %+v", a, b)
+	}
+}
+
+func TestTestPriority(t *testing.T) {
+	s := testStore(t)
+	p, err := s.CreateProject(CreateProject{Title: "Tracker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	low, err := s.CreateTest(CreateTest{Title: "Smoke", Priority: "low", ProjectID: p.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crit, err := s.CreateTest(CreateTest{Title: "Checkout", Priority: "p0", ProjectID: p.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if crit.Priority != model.PriorityCritical {
+		t.Fatalf("p0: %s", crit.Priority)
+	}
+	if _, err := s.CreateTest(CreateTest{Title: "Bad", Priority: "urgent-ish", ProjectID: p.ID}); err == nil {
+		t.Fatal("expected invalid priority")
+	}
+
+	listed, err := s.ListTests(p.ID, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 2 || listed[0].ID != crit.ID || listed[1].ID != low.ID {
+		t.Fatalf("order: %+v", listed)
+	}
+	high := model.PriorityHigh
+	updated, err := s.Update(low.ID, UpdateIssue{Priority: &high})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Priority != model.PriorityHigh {
+		t.Fatalf("updated: %s", updated.Priority)
+	}
+	only, err := s.ListTests(p.ID, "", "critical")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(only) != 1 || only[0].ID != crit.ID {
+		t.Fatalf("filter: %+v", only)
+	}
+
+	proj, err := s.GetProject(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proj.Tests[0].ID != crit.ID {
+		t.Fatalf("project order: %+v", proj.Tests)
+	}
+
+	suite, err := s.RunAllTests(&p.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if suite.Next == nil || suite.Next.ID != crit.ID {
+		t.Fatalf("run all next: %+v", suite.Next)
+	}
+	if len(suite.Tests) != 2 || suite.Tests[0].ID != crit.ID {
+		t.Fatalf("run all order: %+v", suite.Tests)
 	}
 }

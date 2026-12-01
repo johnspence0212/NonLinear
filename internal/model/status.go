@@ -151,7 +151,9 @@ func BuildProjectStatus(project Project, issues []Issue, byID map[int]Issue) Pro
 	sort.Slice(status.Bugs, func(i, j int) bool {
 		return LessBugPriority(status.Bugs[i].Priority, status.Bugs[i].ID, status.Bugs[j].Priority, status.Bugs[j].ID)
 	})
-	sort.Slice(status.Tests, func(i, j int) bool { return status.Tests[i].ID < status.Tests[j].ID })
+	sort.Slice(status.Tests, func(i, j int) bool {
+		return LessBugPriority(status.Tests[i].Priority, status.Tests[i].ID, status.Tests[j].Priority, status.Tests[j].ID)
+	})
 	sort.Slice(status.Frontier, func(i, j int) bool { return status.Frontier[i].ID < status.Frontier[j].ID })
 	sort.Slice(status.Claimed, func(i, j int) bool { return status.Claimed[i].ID < status.Claimed[j].ID })
 	sort.Slice(status.Blocked, func(i, j int) bool { return status.Blocked[i].ID < status.Blocked[j].ID })

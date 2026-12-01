@@ -908,7 +908,7 @@ func TestMCPTests(t *testing.T) {
 		t.Fatalf("create_test: %v %v", err, created)
 	}
 	got := toolJSON(t, created)
-	if got["identifier"] != "T-1" || got["kind"] != "test" || got["title"] != "Sign in on mobile" {
+	if got["identifier"] != "T-1" || got["kind"] != "test" || got["title"] != "Sign in on mobile" || got["priority"] != "medium" {
 		t.Fatalf("test: %v", got)
 	}
 
@@ -1050,6 +1050,41 @@ func TestMCPTests(t *testing.T) {
 	}
 	if n := len(toolJSON(t, fetched)["tests"].([]any)); n != 3 {
 		t.Fatalf("project tests: %v", toolJSON(t, fetched)["tests"])
+	}
+
+	crit, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "create_test",
+		Arguments: map[string]any{
+			"project":  "P-1",
+			"title":    "Pay with saved card",
+			"priority": "p0",
+		},
+	})
+	if err != nil || crit.IsError {
+		t.Fatalf("p0: %v %v", err, crit)
+	}
+	if toolJSON(t, crit)["priority"] != "critical" {
+		t.Fatalf("priority: %v", toolJSON(t, crit))
+	}
+	ranked, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "list_tests",
+		Arguments: map[string]any{"project": "P-1"},
+	})
+	if err != nil || ranked.IsError {
+		t.Fatalf("ranked: %v %v", err, ranked)
+	}
+	first := toolJSON(t, ranked)["tests"].([]any)[0].(map[string]any)
+	if first["identifier"] != "T-4" || first["priority"] != "critical" {
+		t.Fatalf("highest first: %v", first)
+	}
+	if _, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "update_issue",
+		Arguments: map[string]any{
+			"id":       int(got["id"].(float64)),
+			"priority": "high",
+		},
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

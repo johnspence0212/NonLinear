@@ -203,7 +203,15 @@ function isBug(issue) {
   return issue.kind === "bug";
 }
 
+function isTest(issue) {
+  return issue.kind === "test";
+}
+
 const BUG_PRIORITIES = ["critical", "high", "medium", "low"];
+
+function hasPriority(issue) {
+  return isBug(issue) || isTest(issue);
+}
 
 function bugPriority(issue) {
   const raw = String((issue && issue.priority) || "").toLowerCase();
@@ -219,13 +227,9 @@ function prioritySelectHTML(value, name = "priority") {
 }
 
 function priorityStamp(issue) {
-  if (!isBug(issue)) return "";
+  if (!hasPriority(issue)) return "";
   const p = bugPriority(issue);
   return `<span class="stamp priority-${p}">${p}</span>`;
-}
-
-function isTest(issue) {
-  return issue.kind === "test";
 }
 
 function isArtifact(issue) {
@@ -442,7 +446,7 @@ function composeBar(label, formId = "compose", kind = "issue") {
       ? `<label class="edit-label">title<input name="title" autocomplete="off" /></label>
         <label class="edit-label">destination<textarea name="destination" placeholder="optional product writeup"></textarea></label>
         <label class="edit-label">repo<input name="repo" placeholder="optional folder for cursor" autocomplete="off" /></label>`
-      : kind === "bug"
+      : kind === "bug" || kind === "test"
         ? `<label class="edit-label">title<input name="title" autocomplete="off" /></label>
         <label class="edit-label">priority${prioritySelectHTML("medium")}</label>
         <label class="edit-label">body${mdEditorHTML(formId + "-md", "markdown body", "", "write")}</label>`
@@ -545,9 +549,10 @@ function bindCompose(extra, formId = "compose") {
       }
       if (extra && extra._test && extra.projectId) {
         const body = form.querySelector("[name=body]")?.value || "";
+        const priority = form.querySelector("[name=priority]")?.value || "medium";
         await api("/api/projects/" + extra.projectId + "/tests", {
           method: "POST",
-          body: JSON.stringify({ title, body }),
+          body: JSON.stringify({ title, body, priority }),
         });
         await paint();
         return;
@@ -1339,7 +1344,7 @@ async function renderProject(id) {
       (project.bugs || []).map((b) => ticketHTML(b, false, true)).join("") || `<div class="empty">no bugs</div>`
     )}
     ${box(
-      `<strong>tests</strong>${composeBar("new test", "compose-test")}`,
+      `<strong>tests</strong>${composeBar("new test", "compose-test", "test")}`,
       (project.tests || []).map((t) => ticketHTML(t, false, true)).join("") || `<div class="empty">no tests</div>`
     )}`;
   renderRail(
@@ -1669,11 +1674,11 @@ async function renderIssue(id) {
   main.innerHTML = `
     ${flash()}
     ${box(
-      `<strong>${esc(issue.identifier)}</strong><span class="box-actions">${isBug(issue) ? priorityStamp(issue) : ""}${statusStamp(issue, "lg")}</span>`,
+      `<strong>${esc(issue.identifier)}</strong><span class="box-actions">${hasPriority(issue) ? priorityStamp(issue) : ""}${statusStamp(issue, "lg")}</span>`,
       `<div class="box-b pad ${closed ? "is-closed" : ""}" id="issue-head">
         <h1>${esc(issue.title)}</h1>
         ${
-          isBug(issue)
+          hasPriority(issue)
             ? `<label class="edit-label priority-pick">priority${prioritySelectHTML(bugPriority(issue))}</label>`
             : ""
         }
@@ -1745,7 +1750,7 @@ async function renderIssue(id) {
 
 function editFormHTML(issue) {
   return `<label class="edit-label">title<input id="edit-title" value="${esc(issue.title).replaceAll('"', "&quot;")}" /></label>
-  ${isBug(issue) ? `<label class="edit-label">priority${prioritySelectHTML(bugPriority(issue), "edit-priority")}</label>` : ""}
+  ${hasPriority(issue) ? `<label class="edit-label">priority${prioritySelectHTML(bugPriority(issue), "edit-priority")}</label>` : ""}
   ${tagPickerHTML(issue)}
   <label class="edit-label">body<textarea id="edit-body">${esc(issue.body || "")}</textarea></label>
   <div class="actions"><button data-save>save</button><button data-cancel>cancel</button></div>`;
@@ -1763,7 +1768,7 @@ function bindEditForm(issue) {
     const labels = getTags();
     if (!title) return;
     const payload = { title, body, labels };
-    if (isBug(issue)) {
+    if (hasPriority(issue)) {
       payload.priority = main.querySelector("[name=edit-priority]")?.value || bugPriority(issue);
     }
     try {

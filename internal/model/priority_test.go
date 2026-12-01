@@ -43,4 +43,16 @@ func TestLessBug(t *testing.T) {
 	if !LessBug(crit, legacy) {
 		t.Fatal("missing priority counts as medium")
 	}
+	lowTest := Issue{ID: 1, Kind: KindTest, Priority: PriorityLow}
+	critTest := Issue{ID: 2, Kind: KindTest, Priority: PriorityCritical}
+	if !HasPriority(critTest) || BugPriority(critTest) != PriorityCritical {
+		t.Fatal("tests share bug priority")
+	}
+	if !LessBug(critTest, lowTest) {
+		t.Fatal("tests sort critical first")
+	}
+	ticket := Issue{ID: 3, Kind: ""}
+	if HasPriority(ticket) || BugPriority(ticket) != "" {
+		t.Fatal("tickets have no priority")
+	}
 }

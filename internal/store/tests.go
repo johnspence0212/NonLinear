@@ -13,6 +13,7 @@ import (
 type CreateTest struct {
 	Title     string
 	Body      string
+	Priority  string
 	ProjectID int
 	BlockedBy []int
 }
@@ -30,6 +31,10 @@ func (s *Store) createTestLocked(in CreateTest) (model.IssueView, error) {
 	}
 	if s.findProjectLocked(in.ProjectID) == nil {
 		return model.IssueView{}, fmt.Errorf("%w: project %d", ErrNotFound, in.ProjectID)
+	}
+	priority, err := model.NormalizeBugPriority(in.Priority)
+	if err != nil {
+		return model.IssueView{}, fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	if s.db.NextTestID < 1 {
 		s.db.NextTestID = 1
@@ -63,6 +68,7 @@ func (s *Store) createTestLocked(in CreateTest) (model.IssueView, error) {
 		LinkedMaps: []int{},
 		Project:    model.DefaultProject,
 		Kind:       model.KindTest,
+		Priority:   priority,
 		ProjectID:  &pid,
 		CreatedAt:  now,
 		UpdatedAt:  now,
@@ -108,13 +114,21 @@ func (s *Store) cleanTestBlockersLocked(issue model.Issue, blockerIDs []int) ([]
 	return clean, nil
 }
 
-func (s *Store) ListTests(projectID int, state string) []model.IssueView {
+func (s *Store) ListTests(projectID int, state, priority string) ([]model.IssueView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.listTestsLocked(projectID, state)
+	return s.listTestsLocked(projectID, state, priority)
 }
 
-func (s *Store) listTestsLocked(projectID int, state string) []model.IssueView {
+func (s *Store) listTestsLocked(projectID int, state, priority string) ([]model.IssueView, error) {
+	want := ""
+	if strings.TrimSpace(priority) != "" {
+		p, err := model.NormalizeBugPriority(priority)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+		want = p
+	}
 	out := []model.IssueView{}
 	state = strings.TrimSpace(state)
 	for _, issue := range s.db.Issues {
@@ -127,10 +141,13 @@ func (s *Store) listTestsLocked(projectID int, state string) []model.IssueView {
 		if state != "" && issue.State != state {
 			continue
 		}
+		if want != "" && model.BugPriority(issue) != want {
+			continue
+		}
 		out = append(out, s.viewLocked(issue))
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	sort.Slice(out, func(i, j int) bool { return model.LessBug(out[i].Issue, out[j].Issue) })
+	return out, nil
 }
 
 func (s *Store) RunTest(id *int, query string) (model.IssueView, error) {
@@ -160,7 +177,10 @@ func (s *Store) RunAllTests(id *int, query string) (model.TestRun, error) {
 	if err != nil {
 		return model.TestRun{}, err
 	}
-	open := s.listTestsLocked(p.ID, model.StateOpen)
+	open, err := s.listTestsLocked(p.ID, model.StateOpen, "")
+	if err != nil {
+		return model.TestRun{}, err
+	}
 	ordered := orderTests(open)
 	items := make([]model.TestRunItem, 0, len(ordered))
 	var next *model.IssueView
@@ -206,7 +226,7 @@ func orderTests(tests []model.IssueView) []model.IssueView {
 			ready = append(ready, t.ID)
 		}
 	}
-	sort.Ints(ready)
+	sortTestIDs(ready, byID)
 	out := make([]model.IssueView, 0, len(tests))
 	seen := map[int]bool{}
 	for len(ready) > 0 {
@@ -218,12 +238,12 @@ func orderTests(tests []model.IssueView) []model.IssueView {
 		seen[cur] = true
 		out = append(out, byID[cur])
 		nextIDs := append([]int{}, deps[cur]...)
-		sort.Ints(nextIDs)
+		sortTestIDs(nextIDs, byID)
 		for _, nid := range nextIDs {
 			inDeg[nid]--
 			if inDeg[nid] == 0 {
 				ready = append(ready, nid)
-				sort.Ints(ready)
+				sortTestIDs(ready, byID)
 			}
 		}
 	}
@@ -233,11 +253,17 @@ func orderTests(tests []model.IssueView) []model.IssueView {
 			rest = append(rest, t.ID)
 		}
 	}
-	sort.Ints(rest)
+	sortTestIDs(rest, byID)
 	for _, id := range rest {
 		out = append(out, byID[id])
 	}
 	return out
+}
+
+func sortTestIDs(ids []int, byID map[int]model.IssueView) {
+	sort.SliceStable(ids, func(i, j int) bool {
+		return model.LessBug(byID[ids[i]].Issue, byID[ids[j]].Issue)
+	})
 }
 
 func (s *Store) lookupTestLocked(id *int, query string) (model.Issue, error) {

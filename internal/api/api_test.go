@@ -768,7 +768,7 @@ func TestProjectTestsHTTP(t *testing.T) {
 	proj := postJSON(t, mux, "/api/projects", map[string]any{"title": "Ship"})
 	pid := "/api/projects/" + itoa(proj["id"])
 	t1 := postJSON(t, mux, pid+"/tests", map[string]any{"title": "Sign in on mobile"})
-	if t1["identifier"] != "T-1" || t1["kind"] != "test" {
+	if t1["identifier"] != "T-1" || t1["kind"] != "test" || t1["priority"] != "medium" {
 		t.Fatalf("test: %v", t1)
 	}
 	if body, _ := t1["body"].(string); !strings.Contains(body, "## Setup") {
@@ -834,6 +834,30 @@ func TestProjectTestsHTTP(t *testing.T) {
 	exported := getJSON(t, mux, pid+"/export")
 	if n := len(exported["tests"].([]any)); n != 2 {
 		t.Fatalf("export tests: %v", exported["tests"])
+	}
+
+	crit := postJSON(t, mux, pid+"/tests", map[string]any{
+		"title":    "Pay with saved card",
+		"priority": "p0",
+	})
+	if crit["priority"] != "critical" {
+		t.Fatalf("p0: %v", crit)
+	}
+	ordered := getJSON(t, mux, pid+"/tests")
+	ids := []string{}
+	for _, raw := range ordered["tests"].([]any) {
+		ids = append(ids, raw.(map[string]any)["identifier"].(string))
+	}
+	if fmt.Sprint(ids) != "[T-3 T-1 T-2]" {
+		t.Fatalf("priority order: %v", ids)
+	}
+	filtered := getJSON(t, mux, pid+"/tests?priority=critical")
+	if n := len(filtered["tests"].([]any)); n != 1 || filtered["tests"].([]any)[0].(map[string]any)["identifier"] != "T-3" {
+		t.Fatalf("filter: %v", filtered)
+	}
+	patched := patchJSON(t, mux, "/api/issues/"+itoa(t1["id"]), map[string]any{"priority": "high"})
+	if patched["priority"] != "high" {
+		t.Fatalf("patch: %v", patched)
 	}
 }
 
