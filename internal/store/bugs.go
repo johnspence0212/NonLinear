@@ -12,6 +12,7 @@ import (
 type CreateBug struct {
 	Title     string
 	Body      string
+	Priority  string
 	ProjectID int
 }
 
@@ -28,6 +29,10 @@ func (s *Store) createBugLocked(in CreateBug) (model.IssueView, error) {
 	}
 	if s.findProjectLocked(in.ProjectID) == nil {
 		return model.IssueView{}, fmt.Errorf("%w: project %d", ErrNotFound, in.ProjectID)
+	}
+	priority, err := model.NormalizeBugPriority(in.Priority)
+	if err != nil {
+		return model.IssueView{}, fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	if s.db.NextBugID < 1 {
 		s.db.NextBugID = 1
@@ -49,6 +54,7 @@ func (s *Store) createBugLocked(in CreateBug) (model.IssueView, error) {
 		LinkedMaps: []int{},
 		Project:    model.DefaultProject,
 		Kind:       model.KindBug,
+		Priority:   priority,
 		ProjectID:  &pid,
 		CreatedAt:  now,
 		UpdatedAt:  now,
@@ -62,13 +68,21 @@ func (s *Store) createBugLocked(in CreateBug) (model.IssueView, error) {
 	return s.viewLocked(s.byIDLocked()[id]), nil
 }
 
-func (s *Store) ListBugs(projectID int, state string) []model.IssueView {
+func (s *Store) ListBugs(projectID int, state, priority string) ([]model.IssueView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.listBugsLocked(projectID, state)
+	return s.listBugsLocked(projectID, state, priority)
 }
 
-func (s *Store) listBugsLocked(projectID int, state string) []model.IssueView {
+func (s *Store) listBugsLocked(projectID int, state, priority string) ([]model.IssueView, error) {
+	want := ""
+	if strings.TrimSpace(priority) != "" {
+		p, err := model.NormalizeBugPriority(priority)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+		want = p
+	}
 	out := []model.IssueView{}
 	state = strings.TrimSpace(state)
 	for _, issue := range s.db.Issues {
@@ -81,8 +95,11 @@ func (s *Store) listBugsLocked(projectID int, state string) []model.IssueView {
 		if state != "" && issue.State != state {
 			continue
 		}
+		if want != "" && model.BugPriority(issue) != want {
+			continue
+		}
 		out = append(out, s.viewLocked(issue))
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	sort.Slice(out, func(i, j int) bool { return model.LessBug(out[i].Issue, out[j].Issue) })
+	return out, nil
 }

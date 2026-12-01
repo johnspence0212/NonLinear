@@ -39,6 +39,7 @@ type StatusTicket struct {
 	Frontier     bool     `json:"frontier"`
 	Blocked      bool     `json:"blocked"`
 	OpenBlockers int      `json:"openBlockers"`
+	Priority     string   `json:"priority,omitempty"`
 }
 
 // StatusArtifact is a map, spec, or plan without body or comments.
@@ -142,7 +143,9 @@ func BuildProjectStatus(project Project, issues []Issue, byID map[int]Issue) Pro
 	sort.Slice(status.Maps, func(i, j int) bool { return status.Maps[i].ID < status.Maps[j].ID })
 	sort.Slice(status.Specs, func(i, j int) bool { return status.Specs[i].ID < status.Specs[j].ID })
 	sort.Slice(status.Plans, func(i, j int) bool { return status.Plans[i].ID < status.Plans[j].ID })
-	sort.Slice(status.Bugs, func(i, j int) bool { return status.Bugs[i].ID < status.Bugs[j].ID })
+	sort.Slice(status.Bugs, func(i, j int) bool {
+		return LessBugPriority(status.Bugs[i].Priority, status.Bugs[i].ID, status.Bugs[j].Priority, status.Bugs[j].ID)
+	})
 	sort.Slice(status.Frontier, func(i, j int) bool { return status.Frontier[i].ID < status.Frontier[j].ID })
 	sort.Slice(status.Claimed, func(i, j int) bool { return status.Claimed[i].ID < status.Claimed[j].ID })
 	sort.Slice(status.Blocked, func(i, j int) bool { return status.Blocked[i].ID < status.Blocked[j].ID })
@@ -195,6 +198,7 @@ func statusTicket(issue Issue, byID map[int]Issue) StatusTicket {
 		Frontier:     IsFrontier(issue, byID),
 		Blocked:      IsBlocked(issue, byID),
 		OpenBlockers: OpenBlockerCount(issue, byID),
+		Priority:     BugPriority(issue),
 	}
 }
 

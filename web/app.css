@@ -317,6 +317,10 @@ aside {
 .stamp.blocked { border-color: #6a5230; color: var(--claim); }
 .stamp.take, .stamp.open { border-color: #245c36; color: var(--take); }
 .stamp.claim { border-color: #6a5230; color: var(--claim); }
+.stamp.priority-critical { border-color: #6a3a36; color: var(--warn); }
+.stamp.priority-high { border-color: #6a5230; color: var(--claim); }
+.stamp.priority-medium { border-color: var(--line); color: var(--muted); }
+.stamp.priority-low { border-color: var(--line); color: #6b7266; }
 .kicker { display: flex; align-items: center; gap: 10px; color: var(--muted); margin-bottom: 8px; }
 .md-editor { display: flex; flex-direction: column; gap: 8px; }
 .md-editor .md-tabs { padding: 0; }
@@ -423,6 +427,16 @@ body.compose-open { overflow: hidden; }
   color: var(--fg);
 }
 .edit-label input:focus, .edit-label select:focus { outline: none; border-color: var(--accent); }
+.edit-label.priority-pick {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+.edit-label.priority-pick select {
+  margin: 0;
+  min-width: 140px;
+}
 .edit-label textarea { min-height: 220px; }
 .tag-picker {
   display: flex;

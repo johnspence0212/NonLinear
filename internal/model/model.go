@@ -49,6 +49,7 @@ type Issue struct {
 	ProjectID             *int      `json:"projectId,omitempty"`
 	Lifecycle             string    `json:"lifecycle,omitempty"`
 	DerivedFromArtifactID *int      `json:"derivedFromArtifactId,omitempty"`
+	Priority              string    `json:"priority,omitempty"`
 	CreatedAt             time.Time `json:"createdAt"`
 	UpdatedAt             time.Time `json:"updatedAt"`
 	Comments              []Comment `json:"comments"`
@@ -81,6 +82,7 @@ type IssueSummary struct {
 	Frontier     bool     `json:"frontier"`
 	Blocked      bool     `json:"blocked"`
 	OpenBlockers int      `json:"openBlockers"`
+	Priority     string   `json:"priority,omitempty"`
 }
 
 type DB struct {
@@ -193,6 +195,7 @@ func Summarize(issue Issue, byID map[int]Issue) IssueSummary {
 		Frontier:     IsFrontier(issue, byID),
 		Blocked:      IsBlocked(issue, byID),
 		OpenBlockers: OpenBlockerCount(issue, byID),
+		Priority:     BugPriority(issue),
 	}
 }
 

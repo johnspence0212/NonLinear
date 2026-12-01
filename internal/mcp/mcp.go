@@ -97,19 +97,23 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_bugs",
-		Description: "List bugs on a Project. Identifiers look like B-1 (separate from NL-N and P-N). Pass project=\"P-8\" (also id or title). Optional state open/closed. Returns {bugs:[...]}. Claim or resolve with claim_issue / resolve_issue using id. When the user says \"do these\" bugs, list them here then claim the next open one.",
+		Description: "List bugs on a Project, highest priority first (critical, high, medium, low). Identifiers look like B-1. Pass project=\"P-8\" (also id or title). Optional state open/closed. Optional priority filter (critical/high/medium/low, or p0–p3). Returns {bugs:[...]}. When the user says \"work all bugs\" or \"do these bugs\", list them here then claim the next open one starting at the top.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in listBugsInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		project, err := st.ResolveProject(id, query)
 		if err != nil {
 			return errResult(err)
 		}
-		return textResult(map[string]any{"bugs": st.ListBugs(project.ID, in.State)})
+		bugs, err := st.ListBugs(project.ID, in.State, in.Priority)
+		if err != nil {
+			return errResult(err)
+		}
+		return textResult(map[string]any{"bugs": bugs})
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_bug",
-		Description: "Add a bug on a Project. Identifier is B-N. Pass project=\"P-8\" (or projectId) and title. For a todo list pass titles:[\"...\",\"...\"]. Returns the bug, or {bugs:[...]} when creating more than one. Not a map/spec/plan child — it shows in the project bugs section.",
+		Description: "Add a bug on a Project. Identifier is B-N. Pass project=\"P-8\" (or projectId) and title. Optional priority: critical, high, medium (default), or low (also p0–p3). For a todo list pass titles:[\"...\",\"...\"]; one priority applies to each. Returns the bug, or {bugs:[...]} when creating more than one. Not a map/spec/plan child — it shows in the project bugs section.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createBugInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		project, err := st.ResolveProject(id, query)
@@ -125,7 +129,7 @@ func New(st *store.Store) *mcp.Server {
 		}
 		bugs := make([]model.IssueView, 0, len(titles))
 		for _, title := range titles {
-			bug, err := st.CreateBug(store.CreateBug{Title: title, Body: in.Body, ProjectID: project.ID})
+			bug, err := st.CreateBug(store.CreateBug{Title: title, Body: in.Body, Priority: in.Priority, ProjectID: project.ID})
 			if err != nil {
 				return errResult(err)
 			}
@@ -139,12 +143,13 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "update_issue",
-		Description: "Update an issue. Set state to closed to close. Set assignee to claim; empty string or \"unassigned\" to unclaim. Set parentId to attach a child to a map or plan (implementation tickets belong to the plan id). Use this to append a line to a Wayfinder map body (Decisions so far).",
+		Description: "Update an issue. Set state to closed to close. Set assignee to claim; empty string or \"unassigned\" to unclaim. Set parentId to attach a child to a map or plan (implementation tickets belong to the plan id). On a bug, set priority to critical, high, medium, or low (also p0–p3). Use this to append a line to a Wayfinder map body (Decisions so far).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in updateInput) (*mcp.CallToolResult, any, error) {
 		up := store.UpdateIssue{
-			Title:   optString(in.Title),
-			Body:    in.Body,
-			Project: optString(in.Project),
+			Title:    optString(in.Title),
+			Body:     in.Body,
+			Project:  optString(in.Project),
+			Priority: optString(in.Priority),
 		}
 		if in.Labels != nil {
 			up.Labels = &in.Labels
@@ -512,6 +517,7 @@ type updateInput struct {
 	ParentID    *int     `json:"parentId,omitempty"`
 	ClearParent bool     `json:"clearParent,omitempty"`
 	Project     string   `json:"project,omitempty"`
+	Priority    string   `json:"priority,omitempty" jsonschema:"bugs only. critical, high, medium, or low. Also accepts p0–p3"`
 }
 
 type commentInput struct {
@@ -576,6 +582,7 @@ type listBugsInput struct {
 	ID         *int   `json:"id,omitempty" jsonschema:"numeric project id; optional if project is set"`
 	Query      string `json:"query,omitempty" jsonschema:"alias for project"`
 	State      string `json:"state,omitempty" jsonschema:"open or closed"`
+	Priority   string `json:"priority,omitempty" jsonschema:"optional filter: critical, high, medium, low, or p0–p3"`
 }
 
 func (in listBugsInput) ref() (*int, string) {
@@ -596,6 +603,7 @@ type createBugInput struct {
 	Title      string   `json:"title,omitempty" jsonschema:"bug title"`
 	Body       string   `json:"body,omitempty" jsonschema:"optional markdown body; applied to each title when using titles"`
 	Titles     []string `json:"titles,omitempty" jsonschema:"todo list of bug titles; use instead of or with title"`
+	Priority   string   `json:"priority,omitempty" jsonschema:"critical, high, medium (default), or low. Also accepts p0–p3"`
 }
 
 func (in createBugInput) ref() (*int, string) {

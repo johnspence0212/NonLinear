@@ -103,7 +103,7 @@ func (s *Store) projectViewLocked(p model.Project) model.ProjectView {
 	sort.Slice(view.Maps, func(i, j int) bool { return view.Maps[i].ID < view.Maps[j].ID })
 	sort.Slice(view.Specs, func(i, j int) bool { return view.Specs[i].ID < view.Specs[j].ID })
 	sort.Slice(view.Plans, func(i, j int) bool { return view.Plans[i].ID < view.Plans[j].ID })
-	sort.Slice(view.Bugs, func(i, j int) bool { return view.Bugs[i].ID < view.Bugs[j].ID })
+	sort.Slice(view.Bugs, func(i, j int) bool { return model.LessBug(view.Bugs[i].Issue, view.Bugs[j].Issue) })
 	return view
 }
 

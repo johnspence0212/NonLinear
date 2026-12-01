@@ -719,7 +719,7 @@ func TestProjectBugsHTTP(t *testing.T) {
 		"title": "Overflow on mobile",
 		"body":  "The row wraps.",
 	})
-	if bug["identifier"] != "B-1" || bug["kind"] != "bug" {
+	if bug["identifier"] != "B-1" || bug["kind"] != "bug" || bug["priority"] != "medium" {
 		t.Fatalf("bug: %v", bug)
 	}
 	listed := getJSON(t, mux, "/api/projects/"+itoa(proj["id"])+"/bugs")
@@ -730,6 +730,30 @@ func TestProjectBugsHTTP(t *testing.T) {
 	got := getJSON(t, mux, "/api/projects/"+itoa(proj["id"]))
 	if n := len(got["bugs"].([]any)); n != 1 {
 		t.Fatalf("project bugs: %v", got["bugs"])
+	}
+
+	crit := postJSON(t, mux, "/api/projects/"+itoa(proj["id"])+"/bugs", map[string]any{
+		"title":    "Crash on boot",
+		"priority": "p0",
+	})
+	if crit["priority"] != "critical" {
+		t.Fatalf("p0: %v", crit)
+	}
+	ordered := getJSON(t, mux, "/api/projects/"+itoa(proj["id"])+"/bugs")
+	ids := []string{}
+	for _, raw := range ordered["bugs"].([]any) {
+		ids = append(ids, raw.(map[string]any)["identifier"].(string))
+	}
+	if fmt.Sprint(ids) != "[B-2 B-1]" {
+		t.Fatalf("priority order: %v", ids)
+	}
+	filtered := getJSON(t, mux, "/api/projects/"+itoa(proj["id"])+"/bugs?priority=critical")
+	if n := len(filtered["bugs"].([]any)); n != 1 || filtered["bugs"].([]any)[0].(map[string]any)["identifier"] != "B-2" {
+		t.Fatalf("filter: %v", filtered)
+	}
+	patched := patchJSON(t, mux, "/api/issues/"+itoa(bug["id"]), map[string]any{"priority": "high"})
+	if patched["priority"] != "high" {
+		t.Fatalf("patch: %v", patched)
 	}
 }
 

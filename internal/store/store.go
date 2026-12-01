@@ -59,6 +59,7 @@ type UpdateIssue struct {
 	Assignee *string // pointer to "" unassigns
 	ParentID **int   // pointer to nil pointer clears parent
 	Project  *string
+	Priority *string // bugs only: critical, high, medium, low
 }
 
 func Open(path string) (*Store, error) {
@@ -711,6 +712,16 @@ func (s *Store) Update(id int, in UpdateIssue) (model.IssueView, error) {
 			project = model.DefaultProject
 		}
 		issue.Project = project
+	}
+	if in.Priority != nil {
+		if !model.IsBug(issue) {
+			return model.IssueView{}, fmt.Errorf("%w: priority is only valid on bugs", ErrInvalid)
+		}
+		priority, err := model.NormalizeBugPriority(*in.Priority)
+		if err != nil {
+			return model.IssueView{}, fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+		issue.Priority = priority
 	}
 	issue.UpdatedAt = time.Now().UTC()
 	s.db.Issues[idx] = issue

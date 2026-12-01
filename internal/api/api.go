@@ -290,6 +290,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		ParentID    *int      `json:"parentId"`
 		ClearParent bool      `json:"clearParent"`
 		Project     *string   `json:"project"`
+		Priority    *string   `json:"priority"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -301,6 +302,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		State:    body.State,
 		Assignee: body.Assignee,
 		Project:  body.Project,
+		Priority: body.Priority,
 	}
 	if body.ClearParent {
 		var none *int
@@ -517,7 +519,12 @@ func (h *Handler) listBugs(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"bugs": h.Store.ListBugs(id, r.URL.Query().Get("state"))})
+	bugs, err := h.Store.ListBugs(id, r.URL.Query().Get("state"), r.URL.Query().Get("priority"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"bugs": bugs})
 }
 
 func (h *Handler) createBug(w http.ResponseWriter, r *http.Request) {
@@ -526,9 +533,10 @@ func (h *Handler) createBug(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Title  string   `json:"title"`
-		Body   string   `json:"body"`
-		Titles []string `json:"titles"`
+		Title    string   `json:"title"`
+		Body     string   `json:"body"`
+		Priority string   `json:"priority"`
+		Titles   []string `json:"titles"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -543,7 +551,7 @@ func (h *Handler) createBug(w http.ResponseWriter, r *http.Request) {
 	}
 	bugs := make([]model.IssueView, 0, len(titles))
 	for _, title := range titles {
-		bug, err := h.Store.CreateBug(store.CreateBug{Title: title, Body: body.Body, ProjectID: id})
+		bug, err := h.Store.CreateBug(store.CreateBug{Title: title, Body: body.Body, Priority: body.Priority, ProjectID: id})
 		if err != nil {
 			writeStoreError(w, err)
 			return
