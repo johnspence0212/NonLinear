@@ -59,7 +59,7 @@ type UpdateIssue struct {
 	Assignee *string // pointer to "" unassigns
 	ParentID **int   // pointer to nil pointer clears parent
 	Project  *string
-	Priority *string // bugs only: critical, high, medium, low
+	Priority *string // bugs and tests: critical, high, medium, low
 }
 
 func Open(path string) (*Store, error) {
@@ -150,6 +150,7 @@ func (s *Store) Wipe() (int, error) {
 	s.db.NextID = 1
 	s.db.NextProjectID = 1
 	s.db.NextBugID = 1
+	s.db.NextTestID = 1
 	return n, s.saveLocked()
 }
 
@@ -714,8 +715,8 @@ func (s *Store) Update(id int, in UpdateIssue) (model.IssueView, error) {
 		issue.Project = project
 	}
 	if in.Priority != nil {
-		if !model.IsBug(issue) {
-			return model.IssueView{}, fmt.Errorf("%w: priority is only valid on bugs", ErrInvalid)
+		if !model.HasPriority(issue) {
+			return model.IssueView{}, fmt.Errorf("%w: priority is only valid on bugs and tests", ErrInvalid)
 		}
 		priority, err := model.NormalizeBugPriority(*in.Priority)
 		if err != nil {
@@ -749,8 +750,12 @@ func (s *Store) SetBlockedBy(id int, blockerIDs []int) (model.IssueView, error) 
 		if seen[bid] {
 			continue
 		}
-		if _, ok := s.findLocked(bid); !ok {
+		blocker, ok := s.findLocked(bid)
+		if !ok {
 			return model.IssueView{}, fmt.Errorf("%w: blocker %d", ErrNotFound, bid)
+		}
+		if err := s.checkTestBlockerLocked(issue, blocker); err != nil {
+			return model.IssueView{}, err
 		}
 		seen[bid] = true
 		clean = append(clean, bid)
@@ -771,6 +776,19 @@ func (s *Store) SetBlockedBy(id int, blockerIDs []int) (model.IssueView, error) 
 		return model.IssueView{}, err
 	}
 	return s.viewLocked(issue), nil
+}
+
+func (s *Store) checkTestBlockerLocked(issue, blocker model.Issue) error {
+	if !model.IsTest(issue) {
+		return nil
+	}
+	if !model.IsTest(blocker) {
+		return fmt.Errorf("%w: test blockers must be other tests", ErrInvalid)
+	}
+	if issue.ProjectID == nil || blocker.ProjectID == nil || *issue.ProjectID != *blocker.ProjectID {
+		return fmt.Errorf("%w: test blockers must be on the same project", ErrInvalid)
+	}
+	return nil
 }
 
 func (s *Store) SetLinkedMaps(id int, mapIDs []int) (model.IssueView, error) {
@@ -950,6 +968,8 @@ func (s *Store) Resolve(id int, author, answer string) (model.IssueView, error) 
 		ev.TargetKind = "plan"
 	} else if issue.Kind == model.KindBug {
 		ev.TargetKind = "bug"
+	} else if issue.Kind == model.KindTest {
+		ev.TargetKind = "test"
 	} else {
 		ev.TargetKind = "issue"
 	}

@@ -90,6 +90,7 @@ type DB struct {
 	NextID        int       `json:"nextId"`
 	NextProjectID int       `json:"nextProjectId"`
 	NextBugID     int       `json:"nextBugId"`
+	NextTestID    int       `json:"nextTestId"`
 	Prefix        string    `json:"prefix"`
 	Issues        []Issue   `json:"issues"`
 	Labels        []string  `json:"labels,omitempty"`
@@ -173,7 +174,19 @@ func IsFrontier(issue Issue, byID map[int]Issue) bool {
 	if issue.State != StateOpen {
 		return false
 	}
-	if IsMap(issue) || IsSpec(issue) || IsPlan(issue) {
+	if IsMap(issue) || IsSpec(issue) || IsPlan(issue) || IsTest(issue) {
+		return false
+	}
+	if AssigneeValue(issue) != "" {
+		return false
+	}
+	return !IsBlocked(issue, byID)
+}
+
+// IsTestReady is the testing-zone analog of the wayfinding frontier:
+// open, unclaimed, and unblocked. Tests never appear on IsFrontier.
+func IsTestReady(issue Issue, byID map[int]Issue) bool {
+	if !IsTest(issue) || issue.State != StateOpen {
 		return false
 	}
 	if AssigneeValue(issue) != "" {
@@ -183,6 +196,10 @@ func IsFrontier(issue Issue, byID map[int]Issue) bool {
 }
 
 func Summarize(issue Issue, byID map[int]Issue) IssueSummary {
+	frontier := IsFrontier(issue, byID)
+	if IsTest(issue) {
+		frontier = IsTestReady(issue, byID)
+	}
 	return IssueSummary{
 		ID:           issue.ID,
 		Identifier:   issue.Identifier,
@@ -192,7 +209,7 @@ func Summarize(issue Issue, byID map[int]Issue) IssueSummary {
 		Lifecycle:    issue.Lifecycle,
 		Labels:       append([]string(nil), issue.Labels...),
 		Assignee:     issue.Assignee,
-		Frontier:     IsFrontier(issue, byID),
+		Frontier:     frontier,
 		Blocked:      IsBlocked(issue, byID),
 		OpenBlockers: OpenBlockerCount(issue, byID),
 		Priority:     BugPriority(issue),

@@ -34,10 +34,15 @@ func NormalizeBugPriority(s string) (string, error) {
 	}
 }
 
-// BugPriority is the effective priority for a bug. Missing or unknown
-// values count as medium. Non-bugs have no priority.
+// HasPriority is true for bugs and tests. Tickets and artifacts have none.
+func HasPriority(issue Issue) bool {
+	return IsBug(issue) || IsTest(issue)
+}
+
+// BugPriority is the effective priority for a bug or test. Missing or unknown
+// values count as medium. Other kinds have no priority.
 func BugPriority(issue Issue) string {
-	if !IsBug(issue) {
+	if !HasPriority(issue) {
 		return ""
 	}
 	p, err := NormalizeBugPriority(issue.Priority)
@@ -66,7 +71,7 @@ func bugPriorityRank(priority string) int {
 	}
 }
 
-// LessBug sorts by priority (critical first) then id.
+// LessBug sorts bugs or tests by priority (critical first) then id.
 func LessBug(a, b Issue) bool {
 	ra, rb := bugPriorityRank(a.Priority), bugPriorityRank(b.Priority)
 	if ra != rb {

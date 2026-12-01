@@ -113,7 +113,7 @@ function availableTagsFor(issue) {
   let pool;
   if (isMap(issue)) {
     pool = catalog.filter((l) => !WAYFINDER_TICKET_TAGS.includes(l));
-  } else if (isSpec(issue) || isPlan(issue) || isBug(issue)) {
+  } else if (isSpec(issue) || isPlan(issue) || isBug(issue) || isTest(issue)) {
     pool = catalog.filter((l) => l !== WAYFINDER_MAP_TAG && !WAYFINDER_TICKET_TAGS.includes(l));
   } else {
     pool = catalog.filter((l) => l !== WAYFINDER_MAP_TAG);
@@ -203,7 +203,15 @@ function isBug(issue) {
   return issue.kind === "bug";
 }
 
+function isTest(issue) {
+  return issue.kind === "test";
+}
+
 const BUG_PRIORITIES = ["critical", "high", "medium", "low"];
+
+function hasPriority(issue) {
+  return isBug(issue) || isTest(issue);
+}
 
 function bugPriority(issue) {
   const raw = String((issue && issue.priority) || "").toLowerCase();
@@ -219,7 +227,7 @@ function prioritySelectHTML(value, name = "priority") {
 }
 
 function priorityStamp(issue) {
-  if (!isBug(issue)) return "";
+  if (!hasPriority(issue)) return "";
   const p = bugPriority(issue);
   return `<span class="stamp priority-${p}">${p}</span>`;
 }
@@ -438,7 +446,7 @@ function composeBar(label, formId = "compose", kind = "issue") {
       ? `<label class="edit-label">title<input name="title" autocomplete="off" /></label>
         <label class="edit-label">destination<textarea name="destination" placeholder="optional product writeup"></textarea></label>
         <label class="edit-label">repo<input name="repo" placeholder="optional folder for cursor" autocomplete="off" /></label>`
-      : kind === "bug"
+      : kind === "bug" || kind === "test"
         ? `<label class="edit-label">title<input name="title" autocomplete="off" /></label>
         <label class="edit-label">priority${prioritySelectHTML("medium")}</label>
         <label class="edit-label">body${mdEditorHTML(formId + "-md", "markdown body", "", "write")}</label>`
@@ -539,6 +547,16 @@ function bindCompose(extra, formId = "compose") {
         await paint();
         return;
       }
+      if (extra && extra._test && extra.projectId) {
+        const body = form.querySelector("[name=body]")?.value || "";
+        const priority = form.querySelector("[name=priority]")?.value || "medium";
+        await api("/api/projects/" + extra.projectId + "/tests", {
+          method: "POST",
+          body: JSON.stringify({ title, body, priority }),
+        });
+        await paint();
+        return;
+      }
       const body = form.querySelector("[name=body]")?.value || "";
       const { _project, ...payload } = extra || {};
       const created = await api("/api/issues", {
@@ -583,7 +601,7 @@ async function refreshStats() {
   const ver = $("#version");
   if (ver) ver.textContent = state.version ? "v" + state.version : "";
   const all = allData.issues || [];
-  const tickets = all.filter((i) => !isArtifact(i));
+  const tickets = all.filter((i) => !isArtifact(i) && !isTest(i));
   state.projects = projectData.projects || [];
   state.stats = {
     all: tickets.length,
@@ -781,8 +799,8 @@ function statStrip() {
 
 function renderTagList(label) {
   const maps = state.issues.filter(isMap);
-  const extras = state.issues.filter((i) => isSpec(i) || isPlan(i) || isBug(i));
-  const groups = groupTicketsByMap(state.issues.filter((i) => !isArtifact(i) && !isBug(i)));
+  const extras = state.issues.filter((i) => isSpec(i) || isPlan(i) || isBug(i) || isTest(i));
+  const groups = groupTicketsByMap(state.issues.filter((i) => !isArtifact(i) && !isBug(i) && !isTest(i)));
   state.issues = flattenGroups(groups, true);
   if (state.selected >= state.issues.length) state.selected = 0;
   const n = maps.length + extras.length + state.issues.length;
@@ -1234,7 +1252,7 @@ function projectMoveBox(project) {
   return box(
     "<strong>move to</strong>",
     `<div class="pad">
-      <p class="muted">Send every map, spec, ticket, and bug on this project to another project.</p>
+      <p class="muted">Send every map, spec, ticket, bug, and test on this project to another project.</p>
       <label class="edit-label">destination<select data-move-to>${opts}</select></label>
       <div class="actions"><button type="button" data-act="move">move all</button></div>
     </div>`
@@ -1324,6 +1342,10 @@ async function renderProject(id) {
     ${box(
       `<strong>bugs</strong>${composeBar("new bug", "compose-bug", "bug")}`,
       (project.bugs || []).map((b) => ticketHTML(b, false, true)).join("") || `<div class="empty">no bugs</div>`
+    )}
+    ${box(
+      `<strong>tests</strong>${composeBar("new test", "compose-test", "test")}`,
+      (project.tests || []).map((t) => ticketHTML(t, false, true)).join("") || `<div class="empty">no tests</div>`
     )}`;
   renderRail(
     box(
@@ -1335,6 +1357,7 @@ async function renderProject(id) {
         ["specs", (project.specs || []).length],
         ["tickets", (project.plans || []).length],
         ["bugs", (project.bugs || []).length],
+        ["tests", (project.tests || []).length],
       ])
     ) + projectMoveBox(project)
   );
@@ -1375,6 +1398,7 @@ async function renderProject(id) {
   bindProjectMove(project);
   bindCompose({ labels: ["wayfinder:map"], projectId: project.id });
   bindCompose({ _bug: true, projectId: project.id }, "compose-bug");
+  bindCompose({ _test: true, projectId: project.id }, "compose-test");
   syncChrome();
 }
 
@@ -1650,11 +1674,11 @@ async function renderIssue(id) {
   main.innerHTML = `
     ${flash()}
     ${box(
-      `<strong>${esc(issue.identifier)}</strong><span class="box-actions">${isBug(issue) ? priorityStamp(issue) : ""}${statusStamp(issue, "lg")}</span>`,
+      `<strong>${esc(issue.identifier)}</strong><span class="box-actions">${hasPriority(issue) ? priorityStamp(issue) : ""}${statusStamp(issue, "lg")}</span>`,
       `<div class="box-b pad ${closed ? "is-closed" : ""}" id="issue-head">
         <h1>${esc(issue.title)}</h1>
         ${
-          isBug(issue)
+          hasPriority(issue)
             ? `<label class="edit-label priority-pick">priority${prioritySelectHTML(bugPriority(issue))}</label>`
             : ""
         }
@@ -1726,7 +1750,7 @@ async function renderIssue(id) {
 
 function editFormHTML(issue) {
   return `<label class="edit-label">title<input id="edit-title" value="${esc(issue.title).replaceAll('"', "&quot;")}" /></label>
-  ${isBug(issue) ? `<label class="edit-label">priority${prioritySelectHTML(bugPriority(issue), "edit-priority")}</label>` : ""}
+  ${hasPriority(issue) ? `<label class="edit-label">priority${prioritySelectHTML(bugPriority(issue), "edit-priority")}</label>` : ""}
   ${tagPickerHTML(issue)}
   <label class="edit-label">body<textarea id="edit-body">${esc(issue.body || "")}</textarea></label>
   <div class="actions"><button data-save>save</button><button data-cancel>cancel</button></div>`;
@@ -1744,7 +1768,7 @@ function bindEditForm(issue) {
     const labels = getTags();
     if (!title) return;
     const payload = { title, body, labels };
-    if (isBug(issue)) {
+    if (hasPriority(issue)) {
       payload.priority = main.querySelector("[name=edit-priority]")?.value || bugPriority(issue);
     }
     try {
@@ -2047,8 +2071,8 @@ async function renderSearch(query) {
     const data = await api("/api/issues?" + new URLSearchParams({ query }).toString());
     const all = data.issues || [];
     mapList = all.filter(isMap);
-    extras = all.filter((i) => isSpec(i) || isPlan(i) || isBug(i));
-    groups = groupTicketsByMap(all.filter((i) => !isArtifact(i) && !isBug(i)));
+    extras = all.filter((i) => isSpec(i) || isPlan(i) || isBug(i) || isTest(i));
+    groups = groupTicketsByMap(all.filter((i) => !isArtifact(i) && !isBug(i) && !isTest(i)));
     state.issues = flattenGroups(groups, true);
     if (state.selected >= state.issues.length) state.selected = 0;
     state.error = "";

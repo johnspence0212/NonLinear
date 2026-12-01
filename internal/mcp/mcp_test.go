@@ -870,6 +870,224 @@ func TestMCPBugs(t *testing.T) {
 	}
 }
 
+func TestMCPTests(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "db.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		return New(st)
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+
+	ctx := context.Background()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "v0.0.1"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: httpServer.URL}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+
+	proj, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "create_project",
+		Arguments: map[string]any{"title": "Ship"},
+	})
+	if err != nil || proj.IsError {
+		t.Fatalf("project: %v %v", err, proj)
+	}
+
+	created, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "create_test",
+		Arguments: map[string]any{
+			"project": "P-1",
+			"title":   "Sign in on mobile",
+		},
+	})
+	if err != nil || created.IsError {
+		t.Fatalf("create_test: %v %v", err, created)
+	}
+	got := toolJSON(t, created)
+	if got["identifier"] != "T-1" || got["kind"] != "test" || got["title"] != "Sign in on mobile" || got["priority"] != "medium" {
+		t.Fatalf("test: %v", got)
+	}
+
+	batch, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "create_test",
+		Arguments: map[string]any{
+			"project": "P-1",
+			"titles":  []any{"Create a project", "Export the project"},
+		},
+	})
+	if err != nil || batch.IsError {
+		t.Fatalf("titles: %v %v", err, batch)
+	}
+	listed, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "list_tests",
+		Arguments: map[string]any{"project": "P-1"},
+	})
+	if err != nil || listed.IsError {
+		t.Fatalf("list_tests: %v %v", err, listed)
+	}
+	tests, _ := toolJSON(t, listed)["tests"].([]any)
+	if len(tests) != 3 {
+		t.Fatalf("listed: %v", toolJSON(t, listed))
+	}
+	ids := []string{}
+	for _, raw := range tests {
+		item := raw.(map[string]any)
+		ids = append(ids, item["identifier"].(string))
+		if item["identifier"] == "T-2" || item["identifier"] == "T-3" {
+			if blocked, _ := item["blockedBy"].([]any); len(blocked) != 0 {
+				t.Fatalf("titles must not auto-chain: %v", item)
+			}
+		}
+	}
+	if fmt.Sprint(ids) != "[T-1 T-2 T-3]" {
+		t.Fatalf("identifiers: %v", ids)
+	}
+
+	ticket, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "create_issue",
+		Arguments: map[string]any{"title": "A ticket"},
+	})
+	if err != nil || ticket.IsError {
+		t.Fatalf("ticket: %v %v", err, ticket)
+	}
+	ticketID := toolJSON(t, ticket)["id"]
+	t1ID := got["id"]
+	t2ID := tests[1].(map[string]any)["id"]
+
+	bad, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "set_blocked_by",
+		Arguments: map[string]any{
+			"id":       t2ID,
+			"issueIds": []any{ticketID},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bad.IsError {
+		t.Fatalf("expected ticket blocker to fail: %v", toolJSON(t, bad))
+	}
+
+	wired, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "set_blocked_by",
+		Arguments: map[string]any{
+			"id":       t2ID,
+			"issueIds": []any{t1ID},
+		},
+	})
+	if err != nil || wired.IsError {
+		t.Fatalf("set_blocked_by: %v %v", err, wired)
+	}
+
+	refused, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "run_test",
+		Arguments: map[string]any{"test": "T-2"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !refused.IsError {
+		t.Fatal("expected blocked run_test to fail")
+	}
+
+	suite, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "run_all_tests",
+		Arguments: map[string]any{"project": "P-1"},
+	})
+	if err != nil || suite.IsError {
+		t.Fatalf("run_all_tests: %v %v", err, suite)
+	}
+	payload := toolJSON(t, suite)
+	if payload["kind"] != "nonlinear.test-run" {
+		t.Fatalf("suite: %v", payload)
+	}
+	rows := payload["tests"].([]any)
+	if rows[0].(map[string]any)["identifier"] != "T-1" || rows[0].(map[string]any)["runnable"] != true {
+		t.Fatalf("order: %v", payload)
+	}
+	next := payload["next"].(map[string]any)
+	if next["identifier"] != "T-1" {
+		t.Fatalf("next: %v", next)
+	}
+
+	ran, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "run_test",
+		Arguments: map[string]any{"test": "T-1"},
+	})
+	if err != nil || ran.IsError {
+		t.Fatalf("run_test: %v %v", err, ran)
+	}
+	claimed := toolJSON(t, ran)
+	if claimed["assignee"] != "cursor" {
+		t.Fatalf("claimed: %v", claimed)
+	}
+
+	status, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "get_project_status",
+		Arguments: map[string]any{"project": "P-1"},
+	})
+	if err != nil || status.IsError {
+		t.Fatalf("status: %v %v", err, status)
+	}
+	stJSON := toolJSON(t, status)
+	if stJSON["next"] != nil {
+		t.Fatalf("tests must not be wayfinding next: %v", stJSON["next"])
+	}
+	if n := len(stJSON["tests"].([]any)); n != 3 {
+		t.Fatalf("status tests: %v", stJSON["tests"])
+	}
+
+	fetched, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "get_project",
+		Arguments: map[string]any{"id": 1},
+	})
+	if err != nil || fetched.IsError {
+		t.Fatalf("get_project: %v %v", err, fetched)
+	}
+	if n := len(toolJSON(t, fetched)["tests"].([]any)); n != 3 {
+		t.Fatalf("project tests: %v", toolJSON(t, fetched)["tests"])
+	}
+
+	crit, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "create_test",
+		Arguments: map[string]any{
+			"project":  "P-1",
+			"title":    "Pay with saved card",
+			"priority": "p0",
+		},
+	})
+	if err != nil || crit.IsError {
+		t.Fatalf("p0: %v %v", err, crit)
+	}
+	if toolJSON(t, crit)["priority"] != "critical" {
+		t.Fatalf("priority: %v", toolJSON(t, crit))
+	}
+	ranked, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "list_tests",
+		Arguments: map[string]any{"project": "P-1"},
+	})
+	if err != nil || ranked.IsError {
+		t.Fatalf("ranked: %v %v", err, ranked)
+	}
+	first := toolJSON(t, ranked)["tests"].([]any)[0].(map[string]any)
+	if first["identifier"] != "T-4" || first["priority"] != "critical" {
+		t.Fatalf("highest first: %v", first)
+	}
+	if _, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "update_issue",
+		Arguments: map[string]any{
+			"id":       int(got["id"].(float64)),
+			"priority": "high",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func toolJSON(t *testing.T, res *mcp.CallToolResult) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(res.StructuredContent)

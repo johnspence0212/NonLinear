@@ -543,6 +543,9 @@ func TestExportProjectNestsTicketsAndAcceptsIdentifier(t *testing.T) {
 	if _, err := s.CreateBug(CreateBug{Title: "Overflow on mobile", Body: "The row wraps.", ProjectID: p.ID}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.CreateTest(CreateTest{Title: "Sign in on mobile", ProjectID: p.ID}); err != nil {
+		t.Fatal(err)
+	}
 
 	bundle, err := s.ExportProject(&p.ID, "")
 	if err != nil {
@@ -577,6 +580,12 @@ func TestExportProjectNestsTicketsAndAcceptsIdentifier(t *testing.T) {
 	}
 	if len(bundle.Bugs) != 1 || bundle.Bugs[0].Identifier != "B-1" || bundle.Bugs[0].Body != "The row wraps." {
 		t.Fatalf("bugs: %+v", bundle.Bugs)
+	}
+	if len(bundle.Tests) != 1 || bundle.Tests[0].Identifier != "T-1" || bundle.Tests[0].Kind != model.KindTest {
+		t.Fatalf("tests: %+v", bundle.Tests)
+	}
+	if bundle.Tests[0].Body != model.TestSkeleton() {
+		t.Fatalf("test skeleton: %q", bundle.Tests[0].Body)
 	}
 	if bundle.Status.Kind != model.ProjectStatusKind {
 		t.Fatalf("status: %+v", bundle.Status)

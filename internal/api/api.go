@@ -33,6 +33,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/projects/{id}/export", h.exportProject)
 	mux.HandleFunc("GET /api/projects/{id}/bugs", h.listBugs)
 	mux.HandleFunc("POST /api/projects/{id}/bugs", h.createBug)
+	mux.HandleFunc("POST /api/projects/{id}/tests/run", h.runTests)
+	mux.HandleFunc("GET /api/projects/{id}/tests", h.listTests)
+	mux.HandleFunc("POST /api/projects/{id}/tests", h.createTest)
 	mux.HandleFunc("GET /api/projects/{id}", h.getProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", h.updateProject)
 	mux.HandleFunc("DELETE /api/projects/{id}", h.deleteProject)
@@ -563,6 +566,100 @@ func (h *Handler) createBug(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"bugs": bugs})
+}
+
+func (h *Handler) listTests(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if _, err := h.Store.GetProject(id); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	tests, err := h.Store.ListTests(id, r.URL.Query().Get("state"), r.URL.Query().Get("priority"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tests": tests})
+}
+
+func (h *Handler) createTest(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Title     string   `json:"title"`
+		Body      string   `json:"body"`
+		Priority  string   `json:"priority"`
+		Titles    []string `json:"titles"`
+		BlockedBy []int    `json:"blockedBy"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	titles := append([]string{}, body.Titles...)
+	if t := strings.TrimSpace(body.Title); t != "" {
+		titles = append([]string{t}, titles...)
+	}
+	if len(titles) == 0 {
+		writeError(w, http.StatusBadRequest, "title is required")
+		return
+	}
+	tests := make([]model.IssueView, 0, len(titles))
+	for _, title := range titles {
+		test, err := h.Store.CreateTest(store.CreateTest{
+			Title:     title,
+			Body:      body.Body,
+			Priority:  body.Priority,
+			ProjectID: id,
+			BlockedBy: body.BlockedBy,
+		})
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		tests = append(tests, test)
+	}
+	if len(tests) == 1 {
+		writeJSON(w, http.StatusCreated, tests[0])
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"tests": tests})
+}
+
+func (h *Handler) runTests(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ID   *int   `json:"id"`
+		Test string `json:"test"`
+		All  bool   `json:"all"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	if body.All || (body.ID == nil && strings.TrimSpace(body.Test) == "") {
+		suite, err := h.Store.RunAllTests(&id, "")
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, suite)
+		return
+	}
+	test, err := h.Store.RunTest(body.ID, body.Test)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if test.ProjectID == nil || *test.ProjectID != id {
+		writeError(w, http.StatusNotFound, "test not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, test)
 }
 
 func (h *Handler) projectStatus(w http.ResponseWriter, r *http.Request) {
