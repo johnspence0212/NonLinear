@@ -16,7 +16,7 @@ func (s *Store) Home() model.HomeView {
 	frontier := []model.IssueSummary{}
 	blocked := []model.IssueSummary{}
 	for _, issue := range s.db.Issues {
-		if model.IsArtifact(issue) || issue.State != model.StateOpen {
+		if model.IsArtifact(issue) || model.IsTest(issue) || issue.State != model.StateOpen {
 			continue
 		}
 		sum := model.Summarize(issue, byID)
@@ -123,6 +123,8 @@ func (s *Store) eventFromIssueLocked(kind, actor, gist string, issue model.Issue
 		ev.TargetKind = "plan"
 	case model.IsBug(issue):
 		ev.TargetKind = "bug"
+	case model.IsTest(issue):
+		ev.TargetKind = "test"
 	default:
 		ev.TargetKind = "issue"
 	}

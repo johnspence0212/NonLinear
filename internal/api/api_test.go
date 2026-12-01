@@ -757,6 +757,86 @@ func TestProjectBugsHTTP(t *testing.T) {
 	}
 }
 
+func TestProjectTestsHTTP(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "db.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	(&Handler{Store: st}).Register(mux)
+
+	proj := postJSON(t, mux, "/api/projects", map[string]any{"title": "Ship"})
+	pid := "/api/projects/" + itoa(proj["id"])
+	t1 := postJSON(t, mux, pid+"/tests", map[string]any{"title": "Sign in on mobile"})
+	if t1["identifier"] != "T-1" || t1["kind"] != "test" {
+		t.Fatalf("test: %v", t1)
+	}
+	if body, _ := t1["body"].(string); !strings.Contains(body, "## Setup") {
+		t.Fatalf("skeleton: %v", t1["body"])
+	}
+	t2 := postJSON(t, mux, pid+"/tests", map[string]any{
+		"title":     "Create a project",
+		"blockedBy": []any{t1["id"]},
+	})
+	if t2["identifier"] != "T-2" || t2["blocked"] != true {
+		t.Fatalf("blocked test: %v", t2)
+	}
+
+	listed := getJSON(t, mux, pid+"/tests")
+	tests := listed["tests"].([]any)
+	if len(tests) != 2 || tests[0].(map[string]any)["identifier"] != "T-1" {
+		t.Fatalf("list: %v", listed)
+	}
+	got := getJSON(t, mux, pid)
+	if n := len(got["tests"].([]any)); n != 2 {
+		t.Fatalf("project tests: %v", got["tests"])
+	}
+
+	status := getJSON(t, mux, pid+"/status")
+	progress := status["progress"].(map[string]any)
+	testCounts := progress["tests"].(map[string]any)
+	if testCounts["total"] != float64(2) || testCounts["open"] != float64(2) {
+		t.Fatalf("status progress: %v", progress)
+	}
+	if status["next"] != nil {
+		t.Fatalf("tests must not be wayfinding next: %v", status["next"])
+	}
+
+	blocked := postJSONStatus(t, mux, pid+"/tests/run", map[string]any{"id": t2["id"]}, http.StatusBadRequest)
+	if !strings.Contains(fmt.Sprint(blocked["error"]), "blocked") {
+		t.Fatalf("blocked run: %v", blocked)
+	}
+
+	suite := postJSON(t, mux, pid+"/tests/run", map[string]any{"all": true})
+	if suite["kind"] != "nonlinear.test-run" {
+		t.Fatalf("suite kind: %v", suite)
+	}
+	rows := suite["tests"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("suite rows: %v", suite)
+	}
+	if rows[0].(map[string]any)["identifier"] != "T-1" || rows[0].(map[string]any)["runnable"] != true {
+		t.Fatalf("suite first: %v", rows[0])
+	}
+	if rows[1].(map[string]any)["identifier"] != "T-2" || rows[1].(map[string]any)["runnable"] != false {
+		t.Fatalf("suite second: %v", rows[1])
+	}
+	next := suite["next"].(map[string]any)
+	if next["identifier"] != "T-1" {
+		t.Fatalf("suite next: %v", next)
+	}
+
+	ran := postJSON(t, mux, pid+"/tests/run", map[string]any{"id": t1["id"]})
+	if ran["identifier"] != "T-1" || ran["assignee"] != "cursor" {
+		t.Fatalf("run one: %v", ran)
+	}
+
+	exported := getJSON(t, mux, pid+"/export")
+	if n := len(exported["tests"].([]any)); n != 2 {
+		t.Fatalf("export tests: %v", exported["tests"])
+	}
+}
+
 func TestHomeHTTP(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "db.json"))
 	if err != nil {
@@ -773,6 +853,23 @@ func TestHomeHTTP(t *testing.T) {
 	if _, ok := home["claimed"].([]any); !ok {
 		t.Fatalf("claimed: %v", home)
 	}
+}
+
+func postJSONStatus(t *testing.T, h http.Handler, path string, body any, want int) map[string]any {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != want {
+		t.Fatalf("%s %s -> %d want %d %s", http.MethodPost, path, rec.Code, want, rec.Body.String())
+	}
+	var out map[string]any
+	if rec.Body.Len() > 0 {
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	}
+	return out
 }
 
 func postJSON(t *testing.T, h http.Handler, path string, body any) map[string]any {

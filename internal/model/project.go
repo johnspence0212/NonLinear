@@ -15,6 +15,7 @@ const (
 	KindSpec        = "spec"
 	KindPlan        = "plan"
 	KindBug         = "bug"
+	KindTest        = "test"
 )
 
 const (
@@ -72,6 +73,7 @@ type ProjectView struct {
 	Specs       []IssueView `json:"specs"`
 	Plans       []IssueView `json:"plans"`
 	Bugs        []IssueView `json:"bugs"`
+	Tests       []IssueView `json:"tests"`
 }
 
 func ProjectIdentifier(id int) string {
@@ -83,15 +85,27 @@ func BugIdentifier(id int) string {
 }
 
 func ParseBugIdentifier(s string) (int, bool) {
+	return parsePrefixedID(s, "B-")
+}
+
+func TestIdentifier(id int) string {
+	return fmt.Sprintf("T-%d", id)
+}
+
+func ParseTestIdentifier(s string) (int, bool) {
+	return parsePrefixedID(s, "T-")
+}
+
+func parsePrefixedID(s, prefix string) (int, bool) {
 	s = strings.TrimSpace(s)
-	if len(s) < 3 {
+	if len(s) < len(prefix)+1 {
 		return 0, false
 	}
 	upper := strings.ToUpper(s)
-	if !strings.HasPrefix(upper, "B-") {
+	if !strings.HasPrefix(upper, prefix) {
 		return 0, false
 	}
-	n, err := strconv.Atoi(upper[2:])
+	n, err := strconv.Atoi(upper[len(prefix):])
 	if err != nil || n < 1 {
 		return 0, false
 	}
@@ -103,6 +117,8 @@ func IsSpec(issue Issue) bool { return issue.Kind == KindSpec }
 func IsPlan(issue Issue) bool { return issue.Kind == KindPlan }
 
 func IsBug(issue Issue) bool { return issue.Kind == KindBug }
+
+func IsTest(issue Issue) bool { return issue.Kind == KindTest }
 
 func IsArtifact(issue Issue) bool {
 	return IsMap(issue) || IsSpec(issue) || IsPlan(issue)
@@ -151,6 +167,10 @@ func SpecSkeleton(destination string) string {
 
 func PlanSkeleton() string {
 	return "## Tickets\n\nTickets go here as children. Fill this document via the /to-tickets skill handoff.\n\n## Sequence\n\n## Notes\n"
+}
+
+func TestSkeleton() string {
+	return "## Setup\n\n## Steps\n\n1.\n\n## Expected\n"
 }
 
 func ProjectDestination(project Project, issues []Issue) string {

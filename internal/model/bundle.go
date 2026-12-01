@@ -13,7 +13,7 @@ const (
 
 	ProjectBundleKind    = "nonlinear.project"
 	ProjectBundleVersion = 1
-	ProjectBundleReadme  = "NonLinear project snapshot for review by a person or an AI. Start with status (stage, counts, frontier, nextAction). Then read maps (wayfinding tickets nested, with bodies and comments), specs, plans (implementation tickets nested), bugs, and events. P-n is the project, NL-n is an issue, B-n is a bug. This file is a review dump, not an import_map bundle."
+	ProjectBundleReadme  = "NonLinear project snapshot for review by a person or an AI. Start with status (stage, counts, frontier, nextAction). Then read maps (wayfinding tickets nested, with bodies and comments), specs, plans (implementation tickets nested), bugs, manual tests (markdown UI scripts), and events. P-n is the project, NL-n is an issue, B-n is a bug, T-n is a manual test. This file is a review dump, not an import_map bundle."
 )
 
 // MapBundle is a portable single-map document: the map issue plus every
@@ -80,6 +80,7 @@ type ProjectBundle struct {
 	Specs      []ExportIssue   `json:"specs"`
 	Plans      []ExportIssue   `json:"plans"`
 	Bugs       []ExportIssue   `json:"bugs"`
+	Tests      []ExportIssue   `json:"tests"`
 	Other      []ExportIssue   `json:"other,omitempty"`
 	Events     []Event         `json:"events"`
 }
@@ -121,6 +122,7 @@ func BuildProjectBundle(project Project, issues []Issue, byID map[int]Issue, eve
 		Specs:  []ExportIssue{},
 		Plans:  []ExportIssue{},
 		Bugs:   []ExportIssue{},
+		Tests:  []ExportIssue{},
 		Events: append([]Event(nil), events...),
 	}
 	if bundle.Events == nil {
@@ -140,10 +142,12 @@ func BuildProjectBundle(project Project, issues []Issue, byID map[int]Issue, eve
 			bundle.Plans = append(bundle.Plans, item)
 		case IsBug(issue):
 			bundle.Bugs = append(bundle.Bugs, exportIssue(issue, byID))
+		case IsTest(issue):
+			bundle.Tests = append(bundle.Tests, exportIssue(issue, byID))
 		}
 	}
 	for _, issue := range issues {
-		if IsArtifact(issue) || IsBug(issue) || nested[issue.ID] {
+		if IsArtifact(issue) || IsBug(issue) || IsTest(issue) || nested[issue.ID] {
 			continue
 		}
 		bundle.Other = append(bundle.Other, exportIssue(issue, byID))
@@ -152,14 +156,19 @@ func BuildProjectBundle(project Project, issues []Issue, byID map[int]Issue, eve
 	sortExportIssues(bundle.Specs)
 	sortExportIssues(bundle.Plans)
 	sortExportIssues(bundle.Bugs)
+	sortExportIssues(bundle.Tests)
 	sortExportIssues(bundle.Other)
 	return bundle
 }
 
 func exportIssue(issue Issue, byID map[int]Issue) ExportIssue {
+	frontier := IsFrontier(issue, byID)
+	if IsTest(issue) {
+		frontier = IsTestReady(issue, byID)
+	}
 	return ExportIssue{
 		Issue:        CloneIssue(issue),
-		Frontier:     IsFrontier(issue, byID),
+		Frontier:     frontier,
 		Blocked:      IsBlocked(issue, byID),
 		OpenBlockers: OpenBlockerCount(issue, byID),
 	}
@@ -171,7 +180,7 @@ func ticketTree(parentID int, issues []Issue, byID map[int]Issue, nested map[int
 		if issue.ParentID == nil || *issue.ParentID != parentID {
 			continue
 		}
-		if IsArtifact(issue) || IsBug(issue) {
+		if IsArtifact(issue) || IsBug(issue) || IsTest(issue) {
 			continue
 		}
 		nested[issue.ID] = true

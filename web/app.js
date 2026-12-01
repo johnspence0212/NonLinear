@@ -113,7 +113,7 @@ function availableTagsFor(issue) {
   let pool;
   if (isMap(issue)) {
     pool = catalog.filter((l) => !WAYFINDER_TICKET_TAGS.includes(l));
-  } else if (isSpec(issue) || isPlan(issue) || isBug(issue)) {
+  } else if (isSpec(issue) || isPlan(issue) || isBug(issue) || isTest(issue)) {
     pool = catalog.filter((l) => l !== WAYFINDER_MAP_TAG && !WAYFINDER_TICKET_TAGS.includes(l));
   } else {
     pool = catalog.filter((l) => l !== WAYFINDER_MAP_TAG);
@@ -222,6 +222,10 @@ function priorityStamp(issue) {
   if (!isBug(issue)) return "";
   const p = bugPriority(issue);
   return `<span class="stamp priority-${p}">${p}</span>`;
+}
+
+function isTest(issue) {
+  return issue.kind === "test";
 }
 
 function isArtifact(issue) {
@@ -539,6 +543,15 @@ function bindCompose(extra, formId = "compose") {
         await paint();
         return;
       }
+      if (extra && extra._test && extra.projectId) {
+        const body = form.querySelector("[name=body]")?.value || "";
+        await api("/api/projects/" + extra.projectId + "/tests", {
+          method: "POST",
+          body: JSON.stringify({ title, body }),
+        });
+        await paint();
+        return;
+      }
       const body = form.querySelector("[name=body]")?.value || "";
       const { _project, ...payload } = extra || {};
       const created = await api("/api/issues", {
@@ -583,7 +596,7 @@ async function refreshStats() {
   const ver = $("#version");
   if (ver) ver.textContent = state.version ? "v" + state.version : "";
   const all = allData.issues || [];
-  const tickets = all.filter((i) => !isArtifact(i));
+  const tickets = all.filter((i) => !isArtifact(i) && !isTest(i));
   state.projects = projectData.projects || [];
   state.stats = {
     all: tickets.length,
@@ -781,8 +794,8 @@ function statStrip() {
 
 function renderTagList(label) {
   const maps = state.issues.filter(isMap);
-  const extras = state.issues.filter((i) => isSpec(i) || isPlan(i) || isBug(i));
-  const groups = groupTicketsByMap(state.issues.filter((i) => !isArtifact(i) && !isBug(i)));
+  const extras = state.issues.filter((i) => isSpec(i) || isPlan(i) || isBug(i) || isTest(i));
+  const groups = groupTicketsByMap(state.issues.filter((i) => !isArtifact(i) && !isBug(i) && !isTest(i)));
   state.issues = flattenGroups(groups, true);
   if (state.selected >= state.issues.length) state.selected = 0;
   const n = maps.length + extras.length + state.issues.length;
@@ -1234,7 +1247,7 @@ function projectMoveBox(project) {
   return box(
     "<strong>move to</strong>",
     `<div class="pad">
-      <p class="muted">Send every map, spec, ticket, and bug on this project to another project.</p>
+      <p class="muted">Send every map, spec, ticket, bug, and test on this project to another project.</p>
       <label class="edit-label">destination<select data-move-to>${opts}</select></label>
       <div class="actions"><button type="button" data-act="move">move all</button></div>
     </div>`
@@ -1324,6 +1337,10 @@ async function renderProject(id) {
     ${box(
       `<strong>bugs</strong>${composeBar("new bug", "compose-bug", "bug")}`,
       (project.bugs || []).map((b) => ticketHTML(b, false, true)).join("") || `<div class="empty">no bugs</div>`
+    )}
+    ${box(
+      `<strong>manual tests</strong>${composeBar("new test", "compose-test")}`,
+      (project.tests || []).map((t) => ticketHTML(t, false, true)).join("") || `<div class="empty">no tests</div>`
     )}`;
   renderRail(
     box(
@@ -1335,6 +1352,7 @@ async function renderProject(id) {
         ["specs", (project.specs || []).length],
         ["tickets", (project.plans || []).length],
         ["bugs", (project.bugs || []).length],
+        ["tests", (project.tests || []).length],
       ])
     ) + projectMoveBox(project)
   );
@@ -1375,6 +1393,7 @@ async function renderProject(id) {
   bindProjectMove(project);
   bindCompose({ labels: ["wayfinder:map"], projectId: project.id });
   bindCompose({ _bug: true, projectId: project.id }, "compose-bug");
+  bindCompose({ _test: true, projectId: project.id }, "compose-test");
   syncChrome();
 }
 
@@ -2047,8 +2066,8 @@ async function renderSearch(query) {
     const data = await api("/api/issues?" + new URLSearchParams({ query }).toString());
     const all = data.issues || [];
     mapList = all.filter(isMap);
-    extras = all.filter((i) => isSpec(i) || isPlan(i) || isBug(i));
-    groups = groupTicketsByMap(all.filter((i) => !isArtifact(i) && !isBug(i)));
+    extras = all.filter((i) => isSpec(i) || isPlan(i) || isBug(i) || isTest(i));
+    groups = groupTicketsByMap(all.filter((i) => !isArtifact(i) && !isBug(i) && !isTest(i)));
     state.issues = flattenGroups(groups, true);
     if (state.selected >= state.issues.length) state.selected = 0;
     state.error = "";

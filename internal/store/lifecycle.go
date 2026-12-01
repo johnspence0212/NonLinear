@@ -24,7 +24,11 @@ type UpdateProject struct {
 }
 
 func (s *Store) viewLocked(issue model.Issue) model.IssueView {
-	v := model.View(issue, s.byIDLocked())
+	byID := s.byIDLocked()
+	v := model.View(issue, byID)
+	if model.IsTest(issue) {
+		v.Frontier = model.IsTestReady(issue, byID)
+	}
 	if issue.ProjectID == nil {
 		return v
 	}
@@ -86,6 +90,7 @@ func (s *Store) projectViewLocked(p model.Project) model.ProjectView {
 		Specs:       []model.IssueView{},
 		Plans:       []model.IssueView{},
 		Bugs:        []model.IssueView{},
+		Tests:       []model.IssueView{},
 	}
 	for _, issue := range issues {
 		item := s.viewLocked(issue)
@@ -98,12 +103,15 @@ func (s *Store) projectViewLocked(p model.Project) model.ProjectView {
 			view.Plans = append(view.Plans, item)
 		case model.IsBug(issue):
 			view.Bugs = append(view.Bugs, item)
+		case model.IsTest(issue):
+			view.Tests = append(view.Tests, item)
 		}
 	}
 	sort.Slice(view.Maps, func(i, j int) bool { return view.Maps[i].ID < view.Maps[j].ID })
 	sort.Slice(view.Specs, func(i, j int) bool { return view.Specs[i].ID < view.Specs[j].ID })
 	sort.Slice(view.Plans, func(i, j int) bool { return view.Plans[i].ID < view.Plans[j].ID })
 	sort.Slice(view.Bugs, func(i, j int) bool { return model.LessBug(view.Bugs[i].Issue, view.Bugs[j].Issue) })
+	sort.Slice(view.Tests, func(i, j int) bool { return view.Tests[i].ID < view.Tests[j].ID })
 	return view
 }
 

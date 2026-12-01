@@ -25,6 +25,7 @@ type Progress struct {
 	Plans   int          `json:"plans"`
 	Tickets TicketCounts `json:"tickets"`
 	Bugs    TicketCounts `json:"bugs"`
+	Tests   TicketCounts `json:"tests"`
 }
 
 // StatusTicket is a ticket without body or comments.
@@ -76,6 +77,7 @@ type ProjectStatus struct {
 	Specs       []StatusArtifact `json:"specs"`
 	Plans       []StatusArtifact `json:"plans"`
 	Bugs        []StatusTicket   `json:"bugs"`
+	Tests       []StatusTicket   `json:"tests"`
 	Frontier    []StatusTicket   `json:"frontier"`
 	Claimed     []StatusTicket   `json:"claimed"`
 	Blocked     []StatusTicket   `json:"blocked"`
@@ -99,6 +101,7 @@ func BuildProjectStatus(project Project, issues []Issue, byID map[int]Issue) Pro
 		Specs:       []StatusArtifact{},
 		Plans:       []StatusArtifact{},
 		Bugs:        []StatusTicket{},
+		Tests:       []StatusTicket{},
 		Frontier:    []StatusTicket{},
 		Claimed:     []StatusTicket{},
 		Blocked:     []StatusTicket{},
@@ -125,6 +128,8 @@ func BuildProjectStatus(project Project, issues []Issue, byID map[int]Issue) Pro
 					status.Blocked = append(status.Blocked, bug)
 				}
 			}
+		case IsTest(issue):
+			status.Tests = append(status.Tests, statusTicket(issue, byID))
 		default:
 			ticket := statusTicket(issue, byID)
 			if issue.State == StateOpen {
@@ -146,6 +151,7 @@ func BuildProjectStatus(project Project, issues []Issue, byID map[int]Issue) Pro
 	sort.Slice(status.Bugs, func(i, j int) bool {
 		return LessBugPriority(status.Bugs[i].Priority, status.Bugs[i].ID, status.Bugs[j].Priority, status.Bugs[j].ID)
 	})
+	sort.Slice(status.Tests, func(i, j int) bool { return status.Tests[i].ID < status.Tests[j].ID })
 	sort.Slice(status.Frontier, func(i, j int) bool { return status.Frontier[i].ID < status.Frontier[j].ID })
 	sort.Slice(status.Claimed, func(i, j int) bool { return status.Claimed[i].ID < status.Claimed[j].ID })
 	sort.Slice(status.Blocked, func(i, j int) bool { return status.Blocked[i].ID < status.Blocked[j].ID })
@@ -155,6 +161,7 @@ func BuildProjectStatus(project Project, issues []Issue, byID map[int]Issue) Pro
 		Plans:   len(status.Plans),
 		Tickets: countTickets(issues, byID, nil),
 		Bugs:    countBugs(issues, byID),
+		Tests:   countTests(issues, byID),
 	}
 	if len(status.Frontier) > 0 {
 		next := status.Frontier[0]
@@ -187,6 +194,10 @@ func statusTicket(issue Issue, byID map[int]Issue) StatusTicket {
 	if labels == nil {
 		labels = []string{}
 	}
+	frontier := IsFrontier(issue, byID)
+	if IsTest(issue) {
+		frontier = IsTestReady(issue, byID)
+	}
 	return StatusTicket{
 		ID:           issue.ID,
 		Identifier:   issue.Identifier,
@@ -195,7 +206,7 @@ func statusTicket(issue Issue, byID map[int]Issue) StatusTicket {
 		Labels:       labels,
 		Assignee:     issue.Assignee,
 		ParentID:     issue.ParentID,
-		Frontier:     IsFrontier(issue, byID),
+		Frontier:     frontier,
 		Blocked:      IsBlocked(issue, byID),
 		OpenBlockers: OpenBlockerCount(issue, byID),
 		Priority:     BugPriority(issue),
@@ -205,7 +216,7 @@ func statusTicket(issue Issue, byID map[int]Issue) StatusTicket {
 func countTickets(issues []Issue, byID map[int]Issue, parent *int) TicketCounts {
 	var c TicketCounts
 	for _, issue := range issues {
-		if IsArtifact(issue) || IsBug(issue) {
+		if IsArtifact(issue) || IsBug(issue) || IsTest(issue) {
 			continue
 		}
 		if parent != nil && (issue.ParentID == nil || *issue.ParentID != *parent) {
@@ -218,6 +229,31 @@ func countTickets(issues []Issue, byID map[int]Issue, parent *int) TicketCounts 
 		}
 		c.Open++
 		if IsFrontier(issue, byID) {
+			c.Frontier++
+		}
+		if AssigneeValue(issue) != "" {
+			c.Claimed++
+		}
+		if IsBlocked(issue, byID) {
+			c.Blocked++
+		}
+	}
+	return c
+}
+
+func countTests(issues []Issue, byID map[int]Issue) TicketCounts {
+	var c TicketCounts
+	for _, issue := range issues {
+		if !IsTest(issue) {
+			continue
+		}
+		c.Total++
+		if issue.State == StateClosed {
+			c.Closed++
+			continue
+		}
+		c.Open++
+		if IsTestReady(issue, byID) {
 			c.Frontier++
 		}
 		if AssigneeValue(issue) != "" {
@@ -330,4 +366,20 @@ func DeriveNextAction(status ProjectStatus) NextAction {
 	default:
 		return NextAction{Reason: "no suggested action"}
 	}
+}
+
+const TestRunKind = "nonlinear.test-run"
+
+// TestRunItem is one manual test in a suite handoff, with its markdown body.
+type TestRunItem struct {
+	IssueView
+	Runnable bool `json:"runnable"`
+}
+
+// TestRun is the payload for run_all_tests: open tests in dependency order.
+// NonLinear does not execute the steps.
+type TestRun struct {
+	Kind  string        `json:"kind"`
+	Next  *IssueView    `json:"next"`
+	Tests []TestRunItem `json:"tests"`
 }

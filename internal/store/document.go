@@ -14,6 +14,7 @@ var knownDocumentKeys = map[string]bool{
 	"nextId":        true,
 	"nextProjectId": true,
 	"nextBugId":     true,
+	"nextTestId":    true,
 	"prefix":        true,
 	"issues":        true,
 	"labels":        true,
@@ -81,6 +82,9 @@ func EncodeDocument(db model.DB, extra leftover) ([]byte, error) {
 	}
 	if db.NextBugID < 1 {
 		db.NextBugID = 1
+	}
+	if db.NextTestID < 1 {
+		db.NextTestID = 1
 	}
 	typed, err := json.Marshal(db)
 	if err != nil {
@@ -172,6 +176,18 @@ func NormalizeDocument(db *model.DB) {
 	if db.NextBugID < 1 {
 		db.NextBugID = 1
 	}
+	maxTest := 0
+	for _, issue := range db.Issues {
+		if n, ok := model.ParseTestIdentifier(issue.Identifier); ok && n > maxTest {
+			maxTest = n
+		}
+	}
+	if db.NextTestID <= maxTest {
+		db.NextTestID = maxTest + 1
+	}
+	if db.NextTestID < 1 {
+		db.NextTestID = 1
+	}
 	sort.SliceStable(db.Projects, func(i, j int) bool { return db.Projects[i].ID < db.Projects[j].ID })
 }
 
@@ -180,6 +196,7 @@ func emptyDB() model.DB {
 		NextID:        1,
 		NextProjectID: 1,
 		NextBugID:     1,
+		NextTestID:    1,
 		Prefix:        model.DefaultPrefix,
 		Issues:        []model.Issue{},
 		Labels:        []string{},
