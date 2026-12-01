@@ -13,7 +13,7 @@ const (
 
 	ProjectBundleKind    = "nonlinear.project"
 	ProjectBundleVersion = 1
-	ProjectBundleReadme  = "NonLinear project snapshot for review by a person or an AI. Start with status (stage, counts, frontier, nextAction). Then read maps (wayfinding tickets nested, with bodies and comments), specs, plans (implementation tickets nested), bugs, manual tests (markdown UI scripts), and events. P-n is the project, NL-n is an issue, B-n is a bug, T-n is a manual test. This file is a review dump, not an import_map bundle."
+	ProjectBundleReadme  = "NonLinear project snapshot for review by a person or an AI. Start with status (stage, counts, frontier, nextAction). Then read maps (wayfinding tickets nested, with bodies and comments), specs, plans (implementation tickets nested), bugs, tests (markdown UI scripts), and events. P-n is the project, NL-n is an issue, B-n is a bug, T-n is a test. This file is a review dump, not an import_map bundle."
 )
 
 // MapBundle is a portable single-map document: the map issue plus every

@@ -103,7 +103,7 @@ The map UI shows children as a tree: `*` frontier, `.` blocked, `@` claimed, `x`
 
 ## Project lifecycle
 
-A **Project** (`P-{id}`) is the parent of Decision Maps → Spec → Tickets, plus bugs and a **manual tests** zone. Manual tests are markdown UI walkthroughs (`T-{n}`), not TDD or code. NonLinear stores them, sequences them with blocked-by, and hands them to a human or an AI; it does not execute the steps. Sibling maps belong to the Project; optional `linkedMaps` edges do not group them. Creating a map does not create a Project — pass `projectId` or use `move_to_project`. Stage is derived from those artifacts; tags stay classification-only. Tests do not affect stage or the wayfinding frontier. Existing `db.json` files load unchanged (`schemaVersion` missing/`0`). The first save writes `schemaVersion: 1`. Maps still open at `#/map/{id}`. Project view is `#/project/{id}`. Specs and Tickets are `#/spec/{id}` and `#/plan/{id}`.
+A **Project** (`P-{id}`) is the parent of Decision Maps → Spec → Tickets, plus bugs and a **tests** zone. Tests are markdown UI walkthroughs (`T-{n}`), not TDD or code. NonLinear stores them, sequences them with blocked-by, and hands them to a human or an AI; it does not execute the steps. Sibling maps belong to the Project; optional `linkedMaps` edges do not group them. Creating a map does not create a Project — pass `projectId` or use `move_to_project`. Stage is derived from those artifacts; tags stay classification-only. Tests do not affect stage or the wayfinding frontier. Existing `db.json` files load unchanged (`schemaVersion` missing/`0`). The first save writes `schemaVersion: 1`. Maps still open at `#/map/{id}`. Project view is `#/project/{id}`. Specs and Tickets are `#/spec/{id}` and `#/plan/{id}`.
 
 | Move | MCP tool |
 | --- | --- |
@@ -111,7 +111,7 @@ A **Project** (`P-{id}`) is the parent of Decision Maps → Spec → Tickets, pl
 | Project status (compact JSON) | `get_project_status` (`project: "P-8"`) |
 | Export a project (AI/human review JSON) | `export_project` (`project: "P-8"`) |
 | List / add bugs (`B-N`) | `list_bugs`, `create_bug` (`project: "P-8"`, `title` or `titles`, optional `priority`) |
-| List / add / run manual tests (`T-N`) | `list_tests`, `create_test`, `run_test`, `run_all_tests` (`project: "P-8"`). Markdown UI scripts, not code tests. NonLinear stores and sequences them; it does not execute the steps. |
+| List / add / run tests (`T-N`) | `list_tests`, `create_test`, `run_test`, `run_all_tests` (`project: "P-8"`). Markdown UI scripts, not code tests. NonLinear stores and sequences them; it does not execute the steps. |
 | Add a Decision Map to a Project | `create_issue` with `projectId` and labels `wayfinder:map` |
 | Move issues onto another project | `move_to_project` (`id` + descendants, or `fromProjectId` for the whole project) |
 | Delete a project | `delete_project` (cascades to maps, specs, plans, tickets) |
@@ -136,7 +136,7 @@ When the user says “run test X” or “run all tests”, call `run_test` (`te
 
 ## Views
 
-Left nav is **home** and **projects**. A **Project** is the parent of Decision Maps → Spec → Tickets, plus bugs and a manual tests list. Maps still open at `#/map/12`. Add another map from the project view (or `create_issue` with `projectId`); sibling maps live on the Project. Optional `linkedMaps` edges do not appear on the map and do not group anything.
+Left nav is **home** and **projects**. A **Project** is the parent of Decision Maps → Spec → Tickets, plus bugs and a tests list. Maps still open at `#/map/12`. Add another map from the project view (or `create_issue` with `projectId`); sibling maps live on the Project. Optional `linkedMaps` edges do not appear on the map and do not group anything.
 
 | View | Shows |
 | --- | --- |
@@ -144,7 +144,7 @@ Left nav is **home** and **projects**. A **Project** is the parent of Decision M
 | `projects` | Every Project (identifier `P-{id}`, derived stage, destination). Compose creates a Project. Open `#/project/{id}` |
 | `#/tag/{label}` | Every issue with that tag: maps, specs, tickets. Header search jumps here when the query is an exact catalog tag (`wayfinder:grilling` or `#wayfinder:grilling`) |
 | `#/search/{q}` | Substring match on identifier, title, body, and labels. Split into maps + tickets-by-map boxes |
-| `#/project/{id}` | Project destination, optional repo, derived stage, Decision Maps / Spec / Tickets rows, then **bugs** (`B-N`, no blockers) and **manual tests** (`T-N`, blocked-by visible). Compose a map, bug, or test from a centered card. **Export** downloads a `.nlproject.json` review dump. **Move to** another project lives in the right rail |
+| `#/project/{id}` | Project destination, optional repo, derived stage, Decision Maps / Spec / Tickets rows, then **bugs** (`B-N`, no blockers) and **tests** (`T-N`, blocked-by visible). Compose a map, bug, or test from a centered card. **Export** downloads a `.nlproject.json` review dump. **Move to** another project lives in the right rail |
 | `#/spec/{id}` | Spec body, approve / to tickets (creates this spec's Tickets list, then `/to-tickets`) |
 | `#/plan/{id}` | Tickets body plus ticket list / compose / blockers. Implementation tickets are children of this list |
 | `settings` | Version, data path, Cursor CLI model dropdown (`agent models`) and the default repo NonLinear was started in, import a map file, wipe the database |

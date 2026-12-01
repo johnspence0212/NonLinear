@@ -4,7 +4,7 @@ Local JSON issue tracker. Agents are the primary user.
 
 ## Glossary
 
-**Project** — parent entity (`P-{id}`). Owns Decision Maps, Spec, Tickets, Bugs, and Manual Tests. Sibling maps belong here; that is the grouping, not linked-map edges. Stage is derived, never stored. A Project id space is separate from issues: `P-6` and `NL-6` can coexist. Bugs use a third display space: `B-6`. Tests use a fourth: `T-6`.
+**Project** — parent entity (`P-{id}`). Owns Decision Maps, Spec, Tickets, Bugs, and Tests. Sibling maps belong here; that is the grouping, not linked-map edges. Stage is derived, never stored. A Project id space is separate from issues: `P-6` and `NL-6` can coexist. Bugs use a third display space: `B-6`. Tests use a fourth: `T-6`.
 
 **Decision Map** — a Wayfinder map. `kind` is `decision-map`, or the issue still carries the `wayfinder:map` label. Maps still open at `#/map/{id}`. Decision tickets are children (`parentId`). A Project can have several maps.
 
@@ -16,7 +16,7 @@ Local JSON issue tracker. Agents are the primary user.
 
 **Bug** — a project-level work item (`kind=bug`), not a map/spec/plan child. Identifier `B-{n}` (separate counter from `NL-{n}` and `P-{n}`). Listed on `#/project/{id}` after Tickets. Claim and resolve like any ticket. No blocked-by / blocks UI. Priority is `critical`, `high`, `medium` (default), or `low` — not a tag. Missing priority on old bugs counts as medium. Lists sort critical first. MCP `list_bugs` / `create_bug`; change later with `update_issue` `priority`. Also accepts `p0`–`p3`.
 
-**Manual test** — a project-level markdown UI script (`kind=test`), not TDD and not code. Identifier `T-{n}` (separate counter). Listed on `#/project/{id}` after bugs. Default body is Setup / Steps / Expected. Open/closed + claim/resolve like tickets; no pass/fail state. Sequence with `blockedBy` (other tests on the same Project only). A test is runnable when every blocker is closed. Not an artifact, not on the wayfinding frontier or home Now strip, does not affect `DeriveStage`. MCP `list_tests` / `create_test` / `run_test` / `run_all_tests`. NonLinear stores and sequences them; it does not execute the steps. After a run, comment the result and `resolve_issue` (or leave open if it failed).
+**Test** — a project-level markdown UI script (`kind=test`), not TDD and not code. Identifier `T-{n}` (separate counter). Listed on `#/project/{id}` after bugs. Default body is Setup / Steps / Expected. Open/closed + claim/resolve like tickets; no pass/fail state. Sequence with `blockedBy` (other tests on the same Project only). A test is runnable when every blocker is closed. Not an artifact, not on the wayfinding frontier or home Now strip, does not affect `DeriveStage`. MCP `list_tests` / `create_test` / `run_test` / `run_all_tests`. NonLinear stores and sequences them; it does not execute the steps. After a run, comment the result and `resolve_issue` (or leave open if it failed).
 
 **Stage** — derived from map / spec / plan lifecycle, never persisted: `wayfinding`, `ready_for_spec`, `spec_review`, `ready_for_tickets`, `implementing`, `complete`.
 
@@ -28,7 +28,7 @@ Local JSON issue tracker. Agents are the primary user.
 
 **Tags** — classification only (`wayfinder:*`, triage, catalog). They do not encode lifecycle or stage. The UI nav is **home** and **projects**; find work by header search (matches tags) or the labels rail.
 
-**Frontier** — open + unblocked + unclaimed tickets that are not a map, spec, plan, or test. Manual tests have their own ready flag (`list_tests` / `run_test`); they never appear on the wayfinding frontier.
+**Frontier** — open + unblocked + unclaimed tickets that are not a map, spec, plan, or test. Tests have their own ready flag (`list_tests` / `run_test`); they never appear on the wayfinding frontier.
 
 **`project` vs `projectId`** — `project` is the existing string slug (default `inbox`). `projectId` points at the Project parent.
 

@@ -370,7 +370,7 @@ func DeriveNextAction(status ProjectStatus) NextAction {
 
 const TestRunKind = "nonlinear.test-run"
 
-// TestRunItem is one manual test in a suite handoff, with its markdown body.
+// TestRunItem is one test in a suite handoff, with its markdown body.
 type TestRunItem struct {
 	IssueView
 	Runnable bool `json:"runnable"`

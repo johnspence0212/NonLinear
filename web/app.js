@@ -1339,7 +1339,7 @@ async function renderProject(id) {
       (project.bugs || []).map((b) => ticketHTML(b, false, true)).join("") || `<div class="empty">no bugs</div>`
     )}
     ${box(
-      `<strong>manual tests</strong>${composeBar("new test", "compose-test")}`,
+      `<strong>tests</strong>${composeBar("new test", "compose-test")}`,
       (project.tests || []).map((t) => ticketHTML(t, false, true)).join("") || `<div class="empty">no tests</div>`
     )}`;
   renderRail(

@@ -143,7 +143,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_tests",
-		Description: "List manual tests on a Project. Identifiers look like T-1 (separate from NL-N, P-N, B-N). These are markdown UI scripts, not code. Pass project=\"P-8\" (also id or title). Optional state open/closed. Returns {tests:[...]}. frontier on a test means it is ready to run (open, unclaimed, unblocked). Tests are not on the wayfinding frontier. When the user says \"show me the tests\", call this.",
+		Description: "List tests on a Project. Identifiers look like T-1 (separate from NL-N, P-N, B-N). These are markdown UI scripts, not code. Pass project=\"P-8\" (also id or title). Optional state open/closed. Returns {tests:[...]}. frontier on a test means it is ready to run (open, unclaimed, unblocked). Tests are not on the wayfinding frontier. When the user says \"show me the tests\", call this.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in listBugsInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		project, err := st.ResolveProject(id, query)
@@ -155,7 +155,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_test",
-		Description: "Add a manual test on a Project. Identifier is T-N. Markdown UI walkthrough (Setup / Steps / Expected), not a code test. Pass project=\"P-8\" and title. Empty body gets a skeleton. Optional blockedBy (issue ids of other tests on this Project) to sequence. For a list pass titles:[\"...\",\"...\"] — they are not auto-chained. Returns the test, or {tests:[...]} when creating more than one.",
+		Description: "Add a test on a Project. Identifier is T-N. Markdown UI walkthrough (Setup / Steps / Expected), not a code test. Pass project=\"P-8\" and title. Empty body gets a skeleton. Optional blockedBy (issue ids of other tests on this Project) to sequence. For a list pass titles:[\"...\",\"...\"] — they are not auto-chained. Returns the test, or {tests:[...]} when creating more than one.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createTestInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		project, err := st.ResolveProject(id, query)
@@ -185,7 +185,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "run_test",
-		Description: "Hand one manual test to a human or AI to follow. Pass test=\"T-3\" (also id or title). If blocked, errors. Otherwise claims it (assignee cursor) and returns the full test including markdown body. NonLinear does not execute the UI steps. After running, resolve_issue (pass) or comment and leave open (fail). When the user says \"run test X\", call this.",
+		Description: "Hand one test to a human or AI to follow. Pass test=\"T-3\" (also id or title). If blocked, errors. Otherwise claims it (assignee cursor) and returns the full test including markdown body. NonLinear does not execute the UI steps. After running, resolve_issue (pass) or comment and leave open (fail). When the user says \"run test X\", call this.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in runTestInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		test, err := st.RunTest(id, query)
@@ -197,7 +197,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "run_all_tests",
-		Description: "Hand every open manual test on a Project to a human or AI, in dependency order (blockers first). Pass project=\"P-8\". Returns kind nonlinear.test-run: tests with bodies and runnable flags, next = first runnable. Does not claim the suite. NonLinear does not execute the steps. When the user says \"run all tests\", call this.",
+		Description: "Hand every open test on a Project to a human or AI, in dependency order (blockers first). Pass project=\"P-8\". Returns kind nonlinear.test-run: tests with bodies and runnable flags, next = first runnable. Does not claim the suite. NonLinear does not execute the steps. When the user says \"run all tests\", call this.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in listBugsInput) (*mcp.CallToolResult, any, error) {
 		id, query := in.ref()
 		suite, err := st.RunAllTests(id, query)
@@ -264,7 +264,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "set_blocked_by",
-		Description: "Replace native blocked-by edges for an issue. Wayfinder second pass: after creating child tickets, set each ticket's blockers by issue id. A ticket is unblocked when every blocker is closed. The frontier is open + unblocked + unassigned children. For a manual test, blockers must be other tests on the same Project (a sequence).",
+		Description: "Replace native blocked-by edges for an issue. Wayfinder second pass: after creating child tickets, set each ticket's blockers by issue id. A ticket is unblocked when every blocker is closed. The frontier is open + unblocked + unassigned children. For a test, blockers must be other tests on the same Project (a sequence).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in blockedInput) (*mcp.CallToolResult, any, error) {
 		issue, err := st.SetBlockedBy(in.ID, in.IssueIDs)
 		if err != nil {
@@ -286,7 +286,7 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_frontier",
-		Description: "List frontier Wayfinder tickets: open, unassigned, every blocker closed, not a map/spec/plan/test. Pass parentId of the map or plan to scope to that parent's children. Returns {next, issues}. Use next as the next ticket — do not pick from get_issue children (those include closed tickets). Manual tests are a separate zone: use list_tests / run_test.",
+		Description: "List frontier Wayfinder tickets: open, unassigned, every blocker closed, not a map/spec/plan/test. Pass parentId of the map or plan to scope to that parent's children. Returns {next, issues}. Use next as the next ticket — do not pick from get_issue children (those include closed tickets). Tests are a separate zone: use list_tests / run_test.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in frontierInput) (*mcp.CallToolResult, any, error) {
 		return textResult(frontierPayload(st.Frontier(in.ParentID)))
 	})
@@ -362,14 +362,14 @@ func New(st *store.Store) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_projects",
-		Description: "List Projects (parent of Decision Map → Spec → Tickets, plus bugs and manual tests). Returns {projects:[...]} with derived stage. A Project identifier looks like P-6 and can coexist with NL-6, B-6, and T-6. For a compact big-picture snapshot of one Project, use get_project_status.",
+		Description: "List Projects (parent of Decision Map → Spec → Tickets, plus bugs and tests). Returns {projects:[...]} with derived stage. A Project identifier looks like P-6 and can coexist with NL-6, B-6, and T-6. For a compact big-picture snapshot of one Project, use get_project_status.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in emptyInput) (*mcp.CallToolResult, any, error) {
 		return textResult(map[string]any{"projects": st.ListProjects()})
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_project",
-		Description: "Fetch one Project by id. Returns destination, optional repo (folder Cursor uses), derived stage, full Decision Map / Spec / Tickets views (including bodies), bugs (B-N), and manual tests (T-N). Ticket children are summaries only. For a compact big-picture snapshot — stage, ticket counts, frontier, next action — use get_project_status. For a full review dump (every ticket body and comment, nested) to hand to a person or an AI, use export_project.",
+		Description: "Fetch one Project by id. Returns destination, optional repo (folder Cursor uses), derived stage, full Decision Map / Spec / Tickets views (including bodies), bugs (B-N), and tests (T-N). Ticket children are summaries only. For a compact big-picture snapshot — stage, ticket counts, frontier, next action — use get_project_status. For a full review dump (every ticket body and comment, nested) to hand to a person or an AI, use export_project.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in projectIDInput) (*mcp.CallToolResult, any, error) {
 		project, err := st.GetProject(in.ID)
 		if err != nil {
